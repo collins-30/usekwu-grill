@@ -1,0 +1,27 @@
+{
+  "name": "usekwu",
+  "private": true,
+  "description": "Usekwu Grill food ordering platform (monorepo)",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "services/api"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w services/api",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run db:migrate -w services/api",
+    "db:studio": "npm run db:studio -w services/api",
+    "api:docker": "docker compose --profile api up -d --build"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2"
+  }
+}

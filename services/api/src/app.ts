@@ -1,0 +1,42 @@
+import cors from '@fastify/cors';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { TokenVerifier, UserResolver } from './auth/types.js';
+import { prismaUserResolver } from './auth/user-resolver.js';
+import type { Config } from './config.js';
+import type { PrismaClient } from './db.js';
+import { authPlugin } from './plugins/auth.js';
+import { healthRoutes } from './routes/health.js';
+import { meRoutes } from './routes/me.js';
+
+export interface AppDeps {
+  config: Config;
+  prisma: PrismaClient;
+  verifyToken: TokenVerifier;
+  /** Defaults to the Prisma-backed resolver; tests may inject a fake. */
+  resolveUser?: UserResolver;
+}
+
+/** Builds the Fastify app. Dependencies are injected so tests can fake Firebase. */
+export async function buildApp({
+  config,
+  prisma,
+  verifyToken,
+  resolveUser = prismaUserResolver(prisma),
+}: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: {
+      level: config.LOG_LEVEL,
+      ...(config.NODE_ENV === 'development' && {
+        transport: { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss' } },
+      }),
+    },
+  });
+
+  await app.register(cors, { origin: config.CORS_ORIGINS });
+  await app.register(authPlugin, { verifyToken, resolveUser });
+
+  await app.register(healthRoutes, { prisma });
+  await app.register(meRoutes);
+
+  return app;
+}

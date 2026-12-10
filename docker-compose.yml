@@ -1,0 +1,49 @@
+# Local development infrastructure. Reads the root .env (see .env.example).
+#
+#   npm run db:up       -> Postgres only; run the API locally with `npm run dev:api`
+#   npm run api:docker  -> Postgres + API in containers (API on http://localhost:3000)
+#
+# Host port defaults to 5433 because a local Postgres already uses 5432 on this machine.
+# Migrations are applied from the host: `npm run db:migrate` (dev) or `db:deploy`.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-usekwu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-usekwu}
+      POSTGRES_DB: ${POSTGRES_DB:-usekwu}
+    ports:
+      - '${POSTGRES_HOST_PORT:-5433}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ['api']
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    restart: unless-stopped
+    env_file: services/api/.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-usekwu}:${POSTGRES_PASSWORD:-usekwu}@db:5432/${POSTGRES_DB:-usekwu}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase-sa.json
+    volumes:
+      - ${FIREBASE_SA_FILE:-./firebase-sa-not-configured.json}:/run/secrets/firebase-sa.json:ro
+    ports:
+      - '3000:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

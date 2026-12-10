@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/src/generated
+**/.env
+**/.env.*
+!**/.env.example
+**/*firebase-adminsdk*.json
+apps/mobile
+.git

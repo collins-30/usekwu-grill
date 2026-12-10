@@ -1,0 +1,30 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+coverage/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Generated Prisma client (re-created by `npm install` / `prisma generate`)
+services/api/src/generated/
+
+# Environment files: only the .example files are committed
+.env
+.env.*
+!.env.example
+
+# Secrets: never commit service-account keys
+*firebase-adminsdk*.json
+service-account*.json
+
+# Logs & OS / editor noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

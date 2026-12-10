@@ -1,0 +1,10 @@
+node_modules
+dist
+build
+coverage
+.next
+out
+package-lock.json
+apps/mobile
+**/src/generated
+**/prisma/migrations

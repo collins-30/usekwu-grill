@@ -1,0 +1,314 @@
+// Usekwu Grill data model.
+// Money is always stored as integer KOBO (NGN x 100) in fields ending in `Kobo`.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  runtime             = "nodejs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum Role {
+  CUSTOMER
+  MANAGER
+  KITCHEN
+  DISPATCHER
+  RIDER
+}
+
+enum FulfilmentType {
+  DELIVERY
+  PICKUP
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT // placed, waiting for card payment or transfer confirmation
+  CONFIRMED // paid / confirmed, queued for kitchen
+  PREPARING
+  READY // ready for pickup or dispatch
+  OUT_FOR_DELIVERY
+  DELIVERED // also used for "collected" on pickup orders
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CARD
+  TRANSFER
+}
+
+enum PaymentProvider {
+  PAYSTACK
+  MONNIFY
+  POS // Moniepoint POS account (bank transfers confirmed manually by a manager)
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentEventType {
+  CREATED
+  CONFIRMED // manager confirmed a POS transfer (receipt ref + amount recorded)
+  REJECTED // manager rejected a confirmation attempt (e.g. wrong amount)
+  PROVIDER_SUCCEEDED // card provider webhook/verification
+  PROVIDER_FAILED
+  REFUNDED
+}
+
+enum CateringStatus {
+  NEW
+  CONTACTED
+  QUOTED
+  CONFIRMED
+  DECLINED
+  COMPLETED
+}
+
+// ───────────────────────────── Users ─────────────────────────────
+
+model User {
+  id          String   @id @default(cuid())
+  firebaseUid String   @unique
+  /// Mirrored from Firebase (which enforces uniqueness); not unique here so a deleted and
+  /// re-created Firebase account can't get stuck on a stale row.
+  email       String?
+  name        String?
+  phone       String?
+  role        Role     @default(CUSTOMER)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders            Order[]              @relation("CustomerOrders")
+  riderOrders       Order[]              @relation("RiderOrders")
+  statusChanges     OrderStatusHistory[]
+  confirmedPayments Payment[]            @relation("PaymentConfirmedBy")
+  paymentEvents     PaymentEvent[]
+  cateringRequests  CateringRequest[]
+
+  @@index([email])
+  @@index([role])
+}
+
+// ───────────────────────────── Menu ─────────────────────────────
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  sortOrder   Int      @default(0)
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+}
+
+/// A menu item. Prices live on its variants (every product has at least one, e.g. "Regular").
+model Product {
+  id          String   @id @default(cuid())
+  categoryId  String
+  name        String
+  description String?
+  imageUrl    String?
+  sortOrder   Int      @default(0)
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Restrict: a category can't be deleted while it still has products
+  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants   Variant[]
+  addOns     AddOn[]
+  orderItems OrderItem[]
+
+  @@unique([categoryId, name])
+  @@index([categoryId, sortOrder])
+}
+
+/// A sellable size/option of a product, e.g. Small / Large, 50cl / 1L. Each has its own price.
+model Variant {
+  id          String  @id @default(cuid())
+  productId   String
+  name        String
+  priceKobo   Int
+  sortOrder   Int     @default(0)
+  isAvailable Boolean @default(true)
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@unique([productId, name])
+}
+
+/// Optional extra for a product, e.g. "Extra chicken", "Add plantain".
+model AddOn {
+  id          String  @id @default(cuid())
+  productId   String
+  name        String
+  priceKobo   Int
+  sortOrder   Int     @default(0)
+  isAvailable Boolean @default(true)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, name])
+}
+
+model DeliveryZone {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  feeKobo   Int
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+}
+
+// ───────────────────────────── Orders ─────────────────────────────
+
+model Order {
+  id              String         @id @default(cuid())
+  /// Human-friendly order number shown to customers and staff
+  number          Int            @unique @default(autoincrement())
+  customerId      String
+  status          OrderStatus    @default(PENDING_PAYMENT)
+  fulfilment      FulfilmentType
+  deliveryZoneId  String?
+  deliveryAddress String?
+  contactPhone    String
+  notes           String?
+  subtotalKobo    Int
+  deliveryFeeKobo Int            @default(0)
+  totalKobo       Int
+  riderId         String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  customer      User                 @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  rider         User?                @relation("RiderOrders", fields: [riderId], references: [id], onDelete: SetNull)
+  deliveryZone  DeliveryZone?        @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
+  items         OrderItem[]
+  payments      Payment[]
+  statusHistory OrderStatusHistory[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@index([riderId])
+}
+
+/// Line item. Names and prices are SNAPSHOTS taken at order time, so later menu edits
+/// (or deleting a product) never change past orders.
+model OrderItem {
+  id            String  @id @default(cuid())
+  orderId       String
+  productId     String?
+  variantId     String?
+  productName   String
+  variantName   String
+  unitPriceKobo Int
+  quantity      Int
+  /// Snapshot of chosen add-ons: [{ "name": string, "priceKobo": number }]
+  addOns        Json    @default("[]")
+  lineTotalKobo Int
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant Variant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model OrderStatusHistory {
+  id          String       @id @default(cuid())
+  orderId     String
+  fromStatus  OrderStatus?
+  toStatus    OrderStatus
+  changedById String?
+  note        String?
+  createdAt   DateTime     @default(now())
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User? @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+// ───────────────────────────── Payments ─────────────────────────────
+
+model Payment {
+  id            String          @id @default(cuid())
+  orderId       String
+  method        PaymentMethod
+  provider      PaymentProvider
+  amountKobo    Int
+  status        PaymentStatus   @default(PENDING)
+  /// Card providers' transaction reference (Paystack/Monnify)
+  providerRef   String?         @unique
+  /// Moniepoint POS receipt reference for bank transfers. UNIQUE: each receipt can confirm
+  /// only one payment. (Postgres allows many NULLs under a unique index.)
+  posReceiptRef String?         @unique
+  confirmedById String?
+  confirmedAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  order       Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  confirmedBy User?          @relation("PaymentConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict)
+  events      PaymentEvent[]
+
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+/// Append-only audit log: every confirmation (and rejection/provider update) is recorded here.
+model PaymentEvent {
+  id            String           @id @default(cuid())
+  paymentId     String
+  type          PaymentEventType
+  actorId       String?
+  /// Values as entered by the manager / reported by the provider at the time of the event
+  posReceiptRef String?
+  amountKobo    Int?
+  note          String?
+  createdAt     DateTime         @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, createdAt])
+}
+
+// ───────────────────────────── Catering ─────────────────────────────
+
+model CateringRequest {
+  id            String         @id @default(cuid())
+  customerId    String?
+  contactName   String
+  contactPhone  String
+  contactEmail  String?
+  eventDate     DateTime
+  guestCount    Int
+  location      String?
+  details       String?
+  budgetKobo    Int?
+  quotedKobo    Int?
+  status        CateringStatus @default(NEW)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  customer User? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([status, eventDate])
+}
