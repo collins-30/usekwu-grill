@@ -4,9 +4,12 @@ import type { TokenVerifier, UserResolver } from './auth/types.js';
 import { prismaUserResolver } from './auth/user-resolver.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
+import { registerErrorHandler } from './http/errors.js';
 import { authPlugin } from './plugins/auth.js';
+import { adminMenuRoutes } from './routes/admin-menu.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
+import { menuRoutes } from './routes/menu.js';
 
 export interface AppDeps {
   config: Config;
@@ -32,11 +35,18 @@ export async function buildApp({
     },
   });
 
-  await app.register(cors, { origin: config.CORS_ORIGINS });
+  registerErrorHandler(app);
+  await app.register(cors, {
+    origin: config.CORS_ORIGINS,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type'],
+  });
   await app.register(authPlugin, { verifyToken, resolveUser });
 
   await app.register(healthRoutes, { prisma });
-  await app.register(meRoutes);
+  await app.register(menuRoutes, { prisma });
+  await app.register(meRoutes, { prisma });
+  await app.register(adminMenuRoutes, { prisma, prefix: '/admin' });
 
   return app;
 }

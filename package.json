@@ -6,10 +6,12 @@
     "node": ">=22"
   },
   "workspaces": [
-    "services/api"
+    "services/api",
+    "apps/admin"
   ],
   "scripts": {
     "dev:api": "npm run dev -w services/api",
+    "dev:admin": "npm run dev -w apps/admin",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

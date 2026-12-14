@@ -18,6 +18,7 @@ export default async function setup() {
   } catch (err) {
     throw new Error(
       `Cannot reach Postgres at ${maintenance.host}. Start it with "npm run db:up".\n${String(err)}`,
+      { cause: err },
     );
   }
   try {

@@ -3,7 +3,7 @@
 #   npm run db:up       -> Postgres only; run the API locally with `npm run dev:api`
 #   npm run api:docker  -> Postgres + API in containers (API on http://localhost:3000)
 #
-# Host port defaults to 5433 because a local Postgres already uses 5432 on this machine.
+# Host port defaults to 55432 because local Postgres servers already use 5432 and 5433 on this machine.
 # Migrations are applied from the host: `npm run db:migrate` (dev) or `db:deploy`.
 
 services:
@@ -15,7 +15,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-usekwu}
       POSTGRES_DB: ${POSTGRES_DB:-usekwu}
     ports:
-      - '${POSTGRES_HOST_PORT:-5433}:5432'
+      - '${POSTGRES_HOST_PORT:-55432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import type { Role } from '../auth/roles.js';
 import type { AuthIdentity, AuthUser, TokenVerifier, UserResolver } from '../auth/types.js';
+import { HttpError } from '../http/errors.js';
 
 export type AuthHook = (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
 
@@ -48,6 +49,12 @@ export const authPlugin = fp<AuthPluginOptions>(
   },
   { name: 'auth' },
 );
+
+/** The authenticated user inside a handler protected by `app.authenticate`. */
+export function currentUser(request: FastifyRequest): AuthUser {
+  if (!request.user) throw new HttpError(401, 'Not authenticated');
+  return request.user;
+}
 
 /**
  * Role guard. Use after `app.authenticate`:

@@ -1,7 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { PrismaClient } from '../db.js';
 
-export const healthRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = async (app, { prisma }) => {
+export const healthRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = async (
+  app,
+  { prisma },
+) => {
   app.get('/', async () => ({ name: 'Usekwu Grill API', health: '/health' }));
 
   app.get('/health', async (request, reply) => {

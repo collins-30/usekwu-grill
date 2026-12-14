@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "126519277251",
+    "project_id": "usekwugrill-5cb9d",
+    "storage_bucket": "usekwugrill-5cb9d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:126519277251:android:74ed336db3407522609476",
+        "android_client_info": {
+          "package_name": "com.usekwugrill.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBlH19bOG1nLlAt4Zw13yQJCF_OI_vDOHg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

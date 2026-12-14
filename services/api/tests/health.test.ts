@@ -14,7 +14,11 @@ describe('GET /health', () => {
 
   it('returns 503 when the database is unreachable', async () => {
     const deadDb = createPrisma('postgresql://nobody:nothing@127.0.0.1:1/none_test');
-    const app = await buildApp({ config: testConfig, prisma: deadDb, verifyToken: fakeVerifyToken });
+    const app = await buildApp({
+      config: testConfig,
+      prisma: deadDb,
+      verifyToken: fakeVerifyToken,
+    });
     const res = await app.inject({ method: 'GET', url: '/health' });
     expect(res.statusCode).toBe(503);
     expect(res.json()).toMatchObject({ status: 'degraded', database: 'unavailable' });

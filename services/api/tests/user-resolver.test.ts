@@ -30,12 +30,10 @@ describe('database-backed users', () => {
   it('creates a CUSTOMER row on the first authenticated request', async () => {
     const res = await app.inject({ method: 'GET', url: '/me', headers: bearer('new-user') });
     expect(res.statusCode).toBe(200);
-    expect(res.json().user).toMatchObject({
-      firebaseUid: 'new-user',
-      email: 'new-user@example.com',
-      role: 'CUSTOMER',
-    });
-    expect(await prisma.user.count()).toBe(1);
+    expect(res.json().user).toMatchObject({ email: 'new-user@example.com', role: 'CUSTOMER' });
+    const rows = await prisma.user.findMany();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ firebaseUid: 'new-user', id: res.json().user.id });
   });
 
   it('reuses the same row on later requests', async () => {
@@ -47,7 +45,9 @@ describe('database-backed users', () => {
 
   it('creates exactly one row when first requests arrive concurrently', async () => {
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => app.inject({ method: 'GET', url: '/me', headers: bearer('racer') })),
+      Array.from({ length: 5 }, () =>
+        app.inject({ method: 'GET', url: '/me', headers: bearer('racer') }),
+      ),
     );
     expect(results.every((r) => r.statusCode === 200)).toBe(true);
     expect(await prisma.user.count()).toBe(1);

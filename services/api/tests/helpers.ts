@@ -62,3 +62,8 @@ export function buildTestApp({ roles, verifyToken = fakeVerifyToken }: TestAppOp
 }
 
 export const bearer = (uid: string) => ({ authorization: `Bearer valid:${uid}` });
+
+/** Insert a user directly (e.g. a manager) so their first request already has that role. */
+export function createUser(uid: string, role: Role = 'CUSTOMER') {
+  return prisma.user.create({ data: { firebaseUid: uid, email: `${uid}@example.com`, role } });
+}
