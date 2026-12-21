@@ -9,13 +9,13 @@ import {
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiFetch, describeError } from './api';
 import { auth } from './firebase';
-import type { Profile } from './types';
+import { STAFF_ROLES, type Profile } from './types';
 
 /**
  * loading   - checking the session / loading the profile
  * signedOut - nobody signed in
- * forbidden - signed in, but not a MANAGER
- * ready     - signed-in manager
+ * forbidden - signed in, but not dashboard staff (see STAFF_ROLES)
+ * ready     - signed-in manager, kitchen or dispatcher
  * error     - signed in, but the profile could not be loaded (e.g. API down)
  */
 export type AuthStatus = 'loading' | 'signedOut' | 'forbidden' | 'ready' | 'error';
@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // The API is the source of truth for roles
         const { user: me } = await apiFetch<{ user: Profile }>('/me');
         setProfile(me);
-        setStatus(me.role === 'MANAGER' ? 'ready' : 'forbidden');
+        setStatus(STAFF_ROLES.includes(me.role) ? 'ready' : 'forbidden');
       } catch (err) {
         setError(describeError(err));
         setStatus('error');

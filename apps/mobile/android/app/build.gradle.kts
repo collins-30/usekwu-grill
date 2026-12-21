@@ -1,3 +1,6 @@
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -5,6 +8,17 @@ plugins {
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing. The keystore and its passwords live OUTSIDE the repo, by default in
+// <home>/usekwu-keys/key.properties (or the file named by USEKWU_KEY_PROPERTIES). See README.md.
+val keyPropertiesFile = file(
+    System.getenv("USEKWU_KEY_PROPERTIES")
+        ?: "${System.getProperty("user.home")}/usekwu-keys/key.properties",
+)
+val hasReleaseKey = keyPropertiesFile.exists()
+val keyProperties = Properties().apply {
+    if (hasReleaseKey) keyPropertiesFile.reader(Charsets.UTF_8).use { load(it) }
 }
 
 android {
@@ -32,11 +46,42 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                // Relative paths are resolved next to key.properties
+                storeFile = keyPropertiesFile.absoluteFile.parentFile
+                    .resolve(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+// Stop a release build that customers could not use: signed with the wrong key, or pointing at
+// the emulator's address (the default) or at plain http, which release builds block.
+gradle.taskGraph.whenReady {
+    val buildsRelease = allTasks.any {
+        it.project == project && it.name in setOf("assembleRelease", "bundleRelease")
+    }
+    if (buildsRelease) {
+        if (!hasReleaseKey) {
+            throw GradleException("No signing key: $keyPropertiesFile does not exist. See README.md.")
+        }
+        // Flutter passes --dart-define values as comma-separated base64 "NAME=value" entries
+        val defines = (project.findProperty("dart-defines") as String?).orEmpty()
+            .split(",").filter { it.isNotEmpty() }
+            .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+        if (defines.none { it.startsWith("API_BASE_URL=https://") }) {
+            throw GradleException("Release builds need --dart-define=API_BASE_URL=https://your-api")
         }
     }
 }

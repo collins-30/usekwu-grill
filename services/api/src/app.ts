@@ -6,10 +6,15 @@ import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
 import { registerErrorHandler } from './http/errors.js';
 import { authPlugin } from './plugins/auth.js';
+import { addressRoutes } from './routes/addresses.js';
 import { adminMenuRoutes } from './routes/admin-menu.js';
+import { adminOrderRoutes } from './routes/admin-orders.js';
+import { adminZoneRoutes } from './routes/admin-zones.js';
+import { deliveryZoneRoutes } from './routes/delivery-zones.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
 import { menuRoutes } from './routes/menu.js';
+import { orderRoutes } from './routes/orders.js';
 
 export interface AppDeps {
   config: Config;
@@ -39,14 +44,19 @@ export async function buildApp({
   await app.register(cors, {
     origin: config.CORS_ORIGINS,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
   });
   await app.register(authPlugin, { verifyToken, resolveUser });
 
   await app.register(healthRoutes, { prisma });
   await app.register(menuRoutes, { prisma });
+  await app.register(deliveryZoneRoutes, { prisma });
   await app.register(meRoutes, { prisma });
+  await app.register(addressRoutes, { prisma });
+  await app.register(orderRoutes, { prisma });
   await app.register(adminMenuRoutes, { prisma, prefix: '/admin' });
+  await app.register(adminZoneRoutes, { prisma, prefix: '/admin' });
+  await app.register(adminOrderRoutes, { prisma, prefix: '/admin' });
 
   return app;
 }

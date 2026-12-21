@@ -2,12 +2,16 @@ import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 
-/** Throw from a handler to send `{ error, message, details? }` with the given status. */
+/**
+ * Throw from a handler to send `{ error, message, code?, details? }` with the given status.
+ * `code` is a stable machine-readable reason (e.g. "ZONE_UNAVAILABLE") for the apps to act on.
+ */
 export class HttpError extends Error {
   constructor(
     readonly statusCode: number,
     message: string,
     readonly details?: unknown,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -31,10 +35,11 @@ export function parse<T extends z.ZodType>(schema: T, data: unknown): z.output<T
   return result.data;
 }
 
-function body(statusCode: number, message: string, details?: unknown) {
+function body(statusCode: number, message: string, details?: unknown, code?: string) {
   return {
     error: STATUS_CODES[statusCode] ?? 'Error',
     message,
+    ...(code === undefined ? {} : { code }),
     ...(details === undefined ? {} : { details }),
   };
 }
@@ -45,7 +50,7 @@ export function registerErrorHandler(app: FastifyInstance) {
     if (error instanceof HttpError) {
       return reply
         .code(error.statusCode)
-        .send(body(error.statusCode, error.message, error.details));
+        .send(body(error.statusCode, error.message, error.details, error.code));
     }
 
     const { code, statusCode, message } = error as {

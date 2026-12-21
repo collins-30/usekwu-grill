@@ -3,8 +3,8 @@ import { AuthProvider } from '@/lib/auth';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Usekwu Grill Admin',
-  description: 'Menu management for Usekwu Grill',
+  title: 'Usekwu Grill Staff',
+  description: 'Staff dashboard for Usekwu Grill',
   robots: { index: false, follow: false },
 };
 

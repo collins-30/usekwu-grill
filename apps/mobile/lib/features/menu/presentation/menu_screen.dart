@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/error_view.dart';
+import '../../cart/application/cart_controller.dart';
+import '../../cart/presentation/cart_screen.dart';
 import '../data/menu_repository.dart';
 import '../domain/menu.dart';
 import 'product_sheet.dart';
@@ -16,7 +18,7 @@ class MenuScreen extends ConsumerWidget {
     Future<void> refresh() => ref.refresh(menuProvider.future);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Menu')),
+      appBar: AppBar(title: const Text('Menu'), actions: const [CartButton()]),
       body: menu.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => ErrorView(
@@ -139,6 +141,27 @@ class ProductImage extends StatelessWidget {
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => placeholder,
             ),
+    );
+  }
+}
+
+/// Cart icon with a badge showing how many portions are in the cart.
+class CartButton extends ConsumerWidget {
+  const CartButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(cartCountProvider);
+    return IconButton(
+      tooltip: count == 0 ? 'Cart' : 'Cart, $count items',
+      onPressed: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const CartScreen())),
+      icon: Badge(
+        isLabelVisible: count > 0,
+        label: Text('$count'),
+        child: const Icon(Icons.shopping_bag_outlined),
+      ),
     );
   }
 }

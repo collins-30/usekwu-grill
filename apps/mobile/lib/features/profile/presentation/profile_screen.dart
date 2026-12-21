@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/phone.dart';
 import '../../../core/widgets/error_view.dart';
+import '../../addresses/presentation/addresses_screen.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../cart/application/cart_controller.dart';
+import '../../home/home_tab.dart';
 import '../application/profile_controller.dart';
 import '../domain/profile.dart';
 
@@ -98,7 +101,11 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
         ],
       ),
     );
-    if (confirmed == true) await ref.read(authRepositoryProvider).signOut();
+    if (confirmed != true) return;
+    // The cart is saved on the phone: don't hand it to the next person who signs in.
+    ref.read(cartProvider.notifier).clear();
+    ref.read(homeTabProvider.notifier).select(HomeTab.menu);
+    await ref.read(authRepositoryProvider).signOut();
   }
 
   @override
@@ -159,7 +166,21 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
                   )
                 : const Text('Save'),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.place_outlined),
+              title: const Text('Delivery addresses'),
+              subtitle: const Text(
+                'Home, office and other places we deliver to',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AddressesScreen()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
           OutlinedButton.icon(
             onPressed: _saving ? null : _signOut,
             icon: const Icon(Icons.logout),

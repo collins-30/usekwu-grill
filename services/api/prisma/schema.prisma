@@ -44,8 +44,7 @@ enum PaymentMethod {
 }
 
 enum PaymentProvider {
-  PAYSTACK
-  MONNIFY
+  MONNIFY // card payments (Phase 5)
   POS // Moniepoint POS account (bank transfers confirmed manually by a manager)
 }
 
@@ -94,6 +93,7 @@ model User {
   confirmedPayments Payment[]            @relation("PaymentConfirmedBy")
   paymentEvents     PaymentEvent[]
   cateringRequests  CateringRequest[]
+  addresses         Address[]
 
   @@index([email])
   @@index([role])
@@ -173,28 +173,59 @@ model DeliveryZone {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  orders Order[]
+  orders    Order[]
+  addresses Address[]
+}
+
+/// A customer's saved delivery address. Orders copy the address as text when placed, so
+/// editing or deleting an address never changes past orders.
+model Address {
+  id             String   @id @default(cuid())
+  userId         String
+  /// e.g. "Home", "Office"
+  label          String
+  /// Street and house number
+  addressLine    String
+  /// Directions such as "Opposite Mr Biggs, Rumuola junction" (very common in Port Harcourt)
+  landmark       String?
+  deliveryZoneId String
+  /// At most one default per user (kept that way by the API in a transaction)
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Restrict: a zone that addresses use is deactivated, never deleted
+  deliveryZone DeliveryZone @relation(fields: [deliveryZoneId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([deliveryZoneId])
 }
 
 // ───────────────────────────── Orders ─────────────────────────────
 
 model Order {
-  id              String         @id @default(cuid())
+  id               String         @id @default(cuid())
   /// Human-friendly order number shown to customers and staff
-  number          Int            @unique @default(autoincrement())
-  customerId      String
-  status          OrderStatus    @default(PENDING_PAYMENT)
-  fulfilment      FulfilmentType
-  deliveryZoneId  String?
-  deliveryAddress String?
-  contactPhone    String
-  notes           String?
-  subtotalKobo    Int
-  deliveryFeeKobo Int            @default(0)
-  totalKobo       Int
-  riderId         String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  number           Int            @unique @default(autoincrement())
+  customerId       String
+  status           OrderStatus    @default(PENDING_PAYMENT)
+  fulfilment       FulfilmentType
+  deliveryZoneId   String?
+  /// Snapshot of the zone name and address text when the order was placed
+  deliveryZoneName String?
+  deliveryAddress  String?
+  deliveryLandmark String?
+  contactPhone     String
+  notes            String?
+  subtotalKobo     Int
+  deliveryFeeKobo  Int            @default(0)
+  totalKobo        Int
+  riderId          String?
+  /// Client-generated key: the same key from the same customer returns the original order
+  idempotencyKey   String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   customer      User                 @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
   rider         User?                @relation("RiderOrders", fields: [riderId], references: [id], onDelete: SetNull)
@@ -203,6 +234,7 @@ model Order {
   payments      Payment[]
   statusHistory OrderStatusHistory[]
 
+  @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
   @@index([status, createdAt])
   @@index([riderId])
@@ -219,7 +251,7 @@ model OrderItem {
   variantName   String
   unitPriceKobo Int
   quantity      Int
-  /// Snapshot of chosen add-ons: [{ "name": string, "priceKobo": number }]
+  /// Snapshot of chosen add-ons, priced per unit: [{ "id": string, "name": string, "priceKobo": number }]
   addOns        Json    @default("[]")
   lineTotalKobo Int
 
@@ -254,7 +286,7 @@ model Payment {
   provider      PaymentProvider
   amountKobo    Int
   status        PaymentStatus   @default(PENDING)
-  /// Card providers' transaction reference (Paystack/Monnify)
+  /// Monnify transaction reference for card payments
   providerRef   String?         @unique
   /// Moniepoint POS receipt reference for bank transfers. UNIQUE: each receipt can confirm
   /// only one payment. (Postgres allows many NULLs under a unique index.)
@@ -293,20 +325,20 @@ model PaymentEvent {
 // ───────────────────────────── Catering ─────────────────────────────
 
 model CateringRequest {
-  id            String         @id @default(cuid())
-  customerId    String?
-  contactName   String
-  contactPhone  String
-  contactEmail  String?
-  eventDate     DateTime
-  guestCount    Int
-  location      String?
-  details       String?
-  budgetKobo    Int?
-  quotedKobo    Int?
-  status        CateringStatus @default(NEW)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id           String         @id @default(cuid())
+  customerId   String?
+  contactName  String
+  contactPhone String
+  contactEmail String?
+  eventDate    DateTime
+  guestCount   Int
+  location     String?
+  details      String?
+  budgetKobo   Int?
+  quotedKobo   Int?
+  status       CateringStatus @default(NEW)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
   customer User? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 

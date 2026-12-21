@@ -1,10 +1,12 @@
 /**
- * Seeds PLACEHOLDER menu data and delivery zones. Safe to run repeatedly:
- * items are matched by name and updated, and nothing a manager added is deleted.
+ * Seeds the starting menu and delivery zones. Safe to run repeatedly: it only CREATES items
+ * that are missing (matched by name) and never changes or deletes existing ones, so prices,
+ * fees and settings edited in the admin dashboard are kept.
  *
  *   npm run db:seed -w services/api
  *
- * Replace the prices below with the real flyer prices (in naira; stored as kobo).
+ * Prices below are in naira (stored as kobo). To change a live price, use the admin dashboard:
+ * editing it here does not update an item that already exists.
  */
 import { createPrisma } from '../src/db.js';
 import { naira } from '../src/lib/money.js';
@@ -35,106 +37,77 @@ const MENU: SeedCategory[] = [
     description: 'Fresh off the grill',
     products: [
       {
-        name: 'Beef Suya',
-        description: 'Spicy yaji-rubbed beef skewers with onions and tomatoes',
-        variants: [
-          ['Small', 2000],
-          ['Large', 3500],
-        ],
-        addOns: [
-          ['Extra yaji', 200],
-          ['Extra onions', 100],
-        ],
+        name: 'Grilled Gizzard',
+        variants: [['Regular', 4000]],
+        addOns: [['Extra Chips', 500]],
       },
       {
-        name: 'Chicken Suya',
+        name: 'Grilled Chicken',
         variants: [
-          ['Small', 2500],
-          ['Large', 4000],
+          ['Small', 5000],
+          ['Large', 7000],
         ],
-        addOns: [['Extra yaji', 200]],
+        addOns: [['Extra Chips', 500]],
       },
       {
-        name: 'Grilled Croaker Fish',
-        description: 'Whole fish, peppered and grilled',
+        name: 'Grilled Beef',
         variants: [
-          ['Medium', 8000],
-          ['Large', 12000],
+          ['Small', 3500],
+          ['Large', 5000],
         ],
-        addOns: [
-          ['Chips', 1500],
-          ['Plantain', 1000],
-        ],
-      },
-      {
-        name: 'Grilled Turkey',
-        variants: [['Regular', 5000]],
+        addOns: [['Extra Chips', 500]],
       },
     ],
   },
   {
-    name: 'Rice & Mains',
+    name: 'Grill & Chips',
+    description: 'Grills served with chips',
     products: [
       {
-        name: 'Jollof Rice',
+        name: 'Grilled Catfish & Chips',
         variants: [
-          ['Small', 1500],
-          ['Large', 2500],
+          ['Small', 15000],
+          ['Large', 20000],
         ],
-        addOns: [
-          ['Chicken', 2000],
-          ['Beef', 1000],
-          ['Plantain', 500],
-        ],
+        addOns: [['Extra Chips', 500]],
       },
       {
-        name: 'Fried Rice',
+        name: 'Grilled Chicken & Chips',
         variants: [
-          ['Small', 1500],
-          ['Large', 2500],
+          ['Small', 6500],
+          ['Large', 8500],
         ],
-        addOns: [
-          ['Chicken', 2000],
-          ['Plantain', 500],
-        ],
+        addOns: [['Extra Chips', 500]],
       },
-    ],
-  },
-  {
-    name: 'Sides',
-    products: [
-      { name: 'Fried Plantain (Dodo)', variants: [['Portion', 800]] },
-      { name: 'Yam Chips', variants: [['Portion', 1000]] },
-      { name: 'Coleslaw', variants: [['Cup', 500]] },
-    ],
-  },
-  {
-    name: 'Drinks',
-    products: [
-      {
-        name: 'Zobo',
-        variants: [
-          ['50cl', 700],
-          ['1 litre', 1200],
-        ],
-      },
-      {
-        name: 'Chapman',
-        variants: [
-          ['50cl', 1000],
-          ['1 litre', 1800],
-        ],
-      },
-      { name: 'Soft Drink', variants: [['35cl bottle', 500]] },
-      { name: 'Bottled Water', variants: [['75cl', 300]] },
     ],
   },
 ];
 
-const DELIVERY_ZONES: Option[] = [
-  ['Zone A (within 3 km)', 1000],
-  ['Zone B (3 to 7 km)', 1500],
-  ['Zone C (7 to 12 km)', 2500],
+// TODO: starting list of Port Harcourt delivery areas. Every zone is created INACTIVE with a
+// ₦0 fee so nothing goes live with a wrong fee. The owner sets each fee and activates the
+// zone in the admin dashboard (Delivery zones). Re-running the seed only adds missing zones;
+// it never changes a fee, sort order or active state that already exists.
+const DELIVERY_ZONES: string[] = [
+  'GRA Phase 1',
+  'GRA Phase 2',
+  'Old GRA',
+  'D-Line',
+  'Diobu (Mile 1 to Mile 3)',
+  'Old Port Harcourt Township',
+  'Borokiri',
+  'Trans-Amadi',
+  'Woji',
+  'Rumuola',
+  'Rumuokoro',
+  'Rumuomasi',
+  'Rumuigbo',
+  'Rumuibekwe',
+  'Ada George',
+  'Eliozu',
+  'Elelenwo',
+  'Rumuodara',
+  'Choba',
+  'Alakahia',
 ];
 // ───────────────────────────────────────────────────────────────────────────
 
@@ -145,52 +118,76 @@ if (!databaseUrl) {
 }
 const prisma = createPrisma(databaseUrl);
 
+/**
+ * Creates missing menu items only. Anything that already exists (matched by name) is left
+ * exactly as it is, so prices, descriptions, order and availability set in the admin
+ * dashboard are never overwritten.
+ */
 async function seedMenu() {
+  let created = 0;
   for (const [categoryIndex, c] of MENU.entries()) {
-    const category = await prisma.category.upsert({
-      where: { name: c.name },
-      create: { name: c.name, description: c.description, sortOrder: categoryIndex },
-      update: { description: c.description, sortOrder: categoryIndex },
-    });
+    let category = await prisma.category.findUnique({ where: { name: c.name } });
+    if (!category) {
+      category = await prisma.category.create({
+        data: { name: c.name, description: c.description, sortOrder: categoryIndex },
+      });
+      created++;
+    }
 
     for (const [productIndex, p] of c.products.entries()) {
-      const product = await prisma.product.upsert({
+      let product = await prisma.product.findUnique({
         where: { categoryId_name: { categoryId: category.id, name: p.name } },
-        create: {
-          categoryId: category.id,
-          name: p.name,
-          description: p.description,
-          sortOrder: productIndex,
-        },
-        update: { description: p.description, sortOrder: productIndex },
       });
+      if (!product) {
+        product = await prisma.product.create({
+          data: {
+            categoryId: category.id,
+            name: p.name,
+            description: p.description,
+            sortOrder: productIndex,
+          },
+        });
+        created++;
+      }
 
       for (const [i, [name, price]] of p.variants.entries()) {
-        await prisma.variant.upsert({
-          where: { productId_name: { productId: product.id, name } },
-          create: { productId: product.id, name, priceKobo: naira(price), sortOrder: i },
-          update: { priceKobo: naira(price), sortOrder: i },
+        const where = { productId_name: { productId: product.id, name } };
+        if (await prisma.variant.findUnique({ where })) continue;
+        await prisma.variant.create({
+          data: { productId: product.id, name, priceKobo: naira(price), sortOrder: i },
         });
+        created++;
       }
       for (const [i, [name, price]] of (p.addOns ?? []).entries()) {
-        await prisma.addOn.upsert({
-          where: { productId_name: { productId: product.id, name } },
-          create: { productId: product.id, name, priceKobo: naira(price), sortOrder: i },
-          update: { priceKobo: naira(price), sortOrder: i },
+        const where = { productId_name: { productId: product.id, name } };
+        if (await prisma.addOn.findUnique({ where })) continue;
+        await prisma.addOn.create({
+          data: { productId: product.id, name, priceKobo: naira(price), sortOrder: i },
         });
+        created++;
       }
     }
   }
+  console.log(`Menu: ${created} item(s) created; existing items left unchanged.`);
 }
 
+/** Creates missing zones only: owner-set fees, sort order and active state are never overwritten. */
 async function seedZones() {
-  for (const [i, [name, fee]] of DELIVERY_ZONES.entries()) {
-    await prisma.deliveryZone.upsert({
+  let created = 0;
+  for (const [i, name] of DELIVERY_ZONES.entries()) {
+    const existing = await prisma.deliveryZone.findUnique({
       where: { name },
-      create: { name, feeKobo: naira(fee), sortOrder: i },
-      update: { feeKobo: naira(fee), sortOrder: i },
+      select: { id: true },
     });
+    if (existing) continue;
+    await prisma.deliveryZone.create({
+      data: { name, feeKobo: 0, isActive: false, sortOrder: i },
+    });
+    created++;
   }
+  console.log(
+    `Delivery zones: ${created} created (inactive, ₦0 fee), ${DELIVERY_ZONES.length - created} already existed.`,
+  );
 }
 
 try {

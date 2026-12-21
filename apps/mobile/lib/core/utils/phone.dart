@@ -15,3 +15,13 @@ String? validateOptionalPhone(String? value) {
   if (text.isEmpty) return null;
   return isValidNigerianPhone(text) ? null : invalidPhoneMessage;
 }
+
+/// Shows a stored number the way people write it locally:
+/// "+2348031234567" -> "0803 123 4567". Anything else is returned unchanged.
+String formatPhoneForDisplay(String phone) {
+  final digits = phone.replaceAll(_separators, '');
+  final match = _nigerianMobile.firstMatch(digits);
+  if (match == null) return phone;
+  final national = '0${match.group(1)}';
+  return '${national.substring(0, 4)} ${national.substring(4, 7)} ${national.substring(7)}';
+}

@@ -5,26 +5,43 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { Button, ErrorBox, Spinner } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import type { Role } from '@/lib/types';
 
-const NAV = [
-  { href: '/products', label: 'Products' },
-  { href: '/categories', label: 'Categories' },
+const NAV: { href: string; label: string; roles: Role[] }[] = [
+  { href: '/orders', label: 'Orders', roles: ['MANAGER', 'KITCHEN', 'DISPATCHER'] },
+  { href: '/products', label: 'Products', roles: ['MANAGER'] },
+  { href: '/categories', label: 'Categories', roles: ['MANAGER'] },
+  { href: '/zones', label: 'Delivery zones', roles: ['MANAGER'] },
 ];
 
+/** Name at the top, so staff can see which kind of account they are using. */
+const TITLES: Partial<Record<Role, string>> = {
+  MANAGER: 'Usekwu Grill Admin',
+  KITCHEN: 'Usekwu Grill Kitchen',
+  DISPATCHER: 'Usekwu Grill Dispatch',
+};
+
 /**
- * Manager-only shell. This is a convenience gate for the UI; the API enforces the
- * MANAGER role on every /admin request regardless.
+ * Staff-only shell: managers see everything, kitchen and dispatchers only Orders. This is a
+ * convenience gate for the UI; the API enforces roles on every /admin request regardless.
  */
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { status, profile, error, signOut, retry } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
+  const nav = NAV.filter((item) => profile && item.roles.includes(profile.role));
+  const allowed = nav.some(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+  );
+
   useEffect(() => {
     if (status === 'signedOut') router.replace('/login');
-  }, [status, router]);
+    // e.g. kitchen staff opening /products: send them to the page they can use
+    else if (status === 'ready' && !allowed) router.replace('/orders');
+  }, [status, allowed, router]);
 
-  if (status === 'loading' || status === 'signedOut') {
+  if (status === 'loading' || status === 'signedOut' || (status === 'ready' && !allowed)) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Spinner />
@@ -37,12 +54,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex min-h-screen items-center justify-center p-4">
         <div className="w-full max-w-md space-y-4 rounded-xl border border-stone-200 bg-white p-8 shadow-sm">
           <h1 className="text-lg font-semibold">
-            {status === 'forbidden' ? 'Managers only' : 'Could not load your account'}
+            {status === 'forbidden' ? 'Staff only' : 'Could not load your account'}
           </h1>
           {status === 'forbidden' ? (
             <p className="text-sm text-stone-600">
-              {profile?.email} is signed in as <strong>{profile?.role}</strong>. Ask an existing
-              manager to give this account the MANAGER role.
+              {profile?.email} is signed in as <strong>{profile?.role}</strong>. Ask a manager to
+              give this account a staff role.
             </p>
           ) : (
             <ErrorBox message={error} />
@@ -63,9 +80,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-6">
-            <span className="font-semibold text-brand-600">Usekwu Grill Admin</span>
+            <span className="font-semibold text-brand-600">
+              {(profile && TITLES[profile.role]) ?? 'Usekwu Grill Staff'}
+            </span>
             <nav className="flex gap-1">
-              {NAV.map((item) => {
+              {nav.map((item) => {
                 const active = pathname.startsWith(item.href);
                 return (
                   <Link

@@ -1,8 +1,10 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/storage/preferences.dart';
 import 'firebase_options.dart';
 
 /// Customer app entry point. The rider app will get its own entry point
@@ -10,7 +12,14 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const ProviderScope(retry: _noAutomaticRetry, child: UsekwuApp()));
+  final preferences = await SharedPreferences.getInstance();
+  runApp(
+    ProviderScope(
+      retry: _noAutomaticRetry,
+      overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+      child: const UsekwuApp(),
+    ),
+  );
 }
 
 /// Show errors straight away with a "Try again" button instead of Riverpod's

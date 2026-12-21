@@ -57,6 +57,11 @@ Run the API in Docker instead (after migrating): `npm run api:docker`.
 - Money is stored as integer **kobo** in fields ending in `Kobo` (₦1,500 = `150000`).
 - After editing the schema: `npm run db:migrate -w services/api -- --name describe_change`.
   (In Windows PowerShell write `'--'` with quotes.)
+- If `migrate dev` refuses because the terminal is non-interactive (it does when a change shows a warning),
+  generate the SQL with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`
+  (in `services/api`), review it, save it as `prisma/migrations/<UTC timestamp>_<name>/migration.sql` (Prisma uses UTC, e.g. `date -u +%Y%m%d%H%M%S`; a local
+  time can sort it before older migrations), then run
+  `npm run db:deploy -w services/api`.
 - Browse data: `npm run db:studio`.
 - The Prisma client is generated into `services/api/src/generated/` (git-ignored) on `npm install`.
 
@@ -81,16 +86,18 @@ curl -H "Authorization: Bearer <token>" http://localhost:3000/me
 ### Seed data
 
 ```bash
-npm run db:seed -w services/api   # placeholder menu + delivery zones; safe to re-run
+npm run db:seed -w services/api   # starting menu + Port Harcourt zones; safe to re-run
 ```
 
-Edit the `MENU` and `DELIVERY_ZONES` lists at the top of `services/api/prisma/seed.ts` (prices in naira).
+The seed only **creates missing** items (matched by name) and never changes existing ones, so prices, fees and
+settings edited in the admin dashboard are kept. Change live prices and zone fees in the admin dashboard, not in
+`services/api/prisma/seed.ts`.
 
 ## Admin dashboard (`apps/admin`)
 
-Next.js (App Router) + Tailwind. Managers sign in with their Firebase email/password; the
-dashboard calls the API with the user's ID token. Accounts without the `MANAGER` role see a
-"Managers only" screen (and the API refuses their `/admin` requests anyway).
+Next.js (App Router) + Tailwind. Staff sign in with their Firebase email/password; the
+dashboard calls the API with the user's ID token. `MANAGER` sees every screen; `KITCHEN` and `DISPATCHER` see
+only **Orders**. Other accounts get a "Staff only" screen (and the API refuses their `/admin` requests anyway).
 
 ```bash
 cp apps/admin/.env.example apps/admin/.env.local   # Firebase web config + API URL
@@ -98,7 +105,7 @@ npm run dev:api                                    # the dashboard needs the API
 npm run dev:admin                                  # http://localhost:3001
 ```
 
-Screens: **Products** (filter by category, availability toggle, delete; create/edit with
+Screens: **Orders** (read-only: newest first, filter by status, detail page; times are shown in Nigerian time), **Delivery zones** (Port Harcourt areas: fee, order, active switch; warns about active zones with a ₦0 fee), **Products** (filter by category, availability toggle, delete; create/edit with
 sizes/variants and add-ons, prices typed in naira) and **Categories** (create, edit inline,
 show/hide, delete when empty).
 
@@ -106,6 +113,15 @@ show/hide, delete when empty).
 
 Flutter + Riverpod + dio. Email sign-up / sign-in / sign-out (Firebase), a profile screen
 (name, phone) backed by `GET/PATCH /me`, and the menu from `GET /menu` (pull down to refresh).
+
+Shopping flow: product sheet (size, extras, quantity) → cart (saved on the phone with
+`shared_preferences`, badge on the menu) → saved addresses with a delivery-zone dropdown →
+checkout (server quote, rider phone confirmation) → order placed, awaiting payment → My Orders.
+Prices in the cart are display-only; the checkout quote from the API is the only price that counts.
+"Place order" sends `expectedTotalKobo` and an `Idempotency-Key` created once per checkout screen
+and reused on retry. `PRICE_CHANGED` shows the new total and asks again; `CART_INVALID` highlights
+the problem items in the cart; `ZONE_UNAVAILABLE` asks for another address. The cart is cleared on
+sign-out.
 Android application id / iOS bundle id: `com.usekwugrill.customer`.
 
 ```
@@ -116,8 +132,12 @@ lib/
   features/
     auth/              sign-in / sign-up screen, AuthGate
     profile/           GET/PATCH /me
-    menu/              GET /menu, product details sheet
-    home/              bottom navigation (Menu, Profile)
+    menu/              GET /menu, product sheet (size, extras, quantity)
+    cart/              cart provider (persisted), CART_INVALID problems, cart screen
+    addresses/         /me/addresses + /delivery-zones, list and form
+    checkout/          quote, place order, error outcomes, order placed screen
+    orders/            My Orders list and detail
+    home/              bottom navigation (Menu, Orders, Profile)
 ```
 
 One-time Firebase setup (registers the app and writes `lib/firebase_options.dart`):
@@ -141,20 +161,176 @@ Debug builds allow plain `http://`; release builds need an `https://` API.
 
 Checks: `flutter analyze` and `flutter test` in `apps/mobile`.
 
+## Test builds
+
+Three parts: the API online (Railway), a signed Android build, and iOS through TestFlight. Use one API address
+in all of them, written below as `https://YOUR-API.up.railway.app`.
+
+### API and database on Railway
+
+Uploads the code from this folder with the Railway CLI; no GitHub connection is needed.
+
+```powershell
+npm i -g @railway/cli
+railway login
+railway init                       # create the project
+railway add --database postgres
+railway add                        # choose "Empty Service" and name it: api
+```
+
+In the Railway dashboard, open the **api** service and add these variables:
+
+| Variable                  | Value                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| `RAILWAY_DOCKERFILE_PATH` | `services/api/Dockerfile`                                                                   |
+| `DATABASE_URL`            | `${{Postgres.DATABASE_URL}}` (must match the database service's name)                       |
+| `NODE_ENV`                | `production`                                                                                |
+| `CORS_ORIGINS`            | `http://localhost:3001` (add the admin's own address when it is hosted, separated by comma) |
+| `FIREBASE_PROJECT_ID`     | `usekwugrill-5cb9d`                                                                         |
+| `FIREBASE_CLIENT_EMAIL`   | `client_email` from a Firebase service-account key                                          |
+| `FIREBASE_PRIVATE_KEY`    | `private_key` from the same key, including the BEGIN and END lines                          |
+
+`PORT` is set by Railway. In the service settings, set the health check path to `/health`.
+
+**Create the tables, menu and first manager.** Railway databases are private, so switch on public access for this
+part: Postgres service > Settings > Networking. Then copy `DATABASE_PUBLIC_URL` from its Variables tab and open a
+**new** terminal:
+
+```powershell
+$env:DATABASE_URL = "<DATABASE_PUBLIC_URL>"
+npm run db:deploy -w services/api
+npm run db:seed -w services/api
+npm run set-role -s -w services/api owner@example.com MANAGER   # must have signed up in the app first
+```
+
+Close that terminal afterwards, because every command in it works on the online database. Switch public access off
+again. Repeat `db:deploy` this way whenever there are new migrations, before deploying the code that needs them.
+
+Deploy, and create the public address:
+
+```powershell
+railway up --service api
+railway domain --service api
+```
+
+Check that `https://YOUR-API.up.railway.app/health` shows `"status":"ok"`. All delivery zones start inactive with a
+₦0 fee, so set the fees in the admin dashboard before anyone can order. To use the local dashboard with the online API:
+
+```powershell
+$env:NEXT_PUBLIC_API_URL = "https://YOUR-API.up.railway.app"
+npm run dev:admin
+```
+
+Roles are stored in each database: a manager on your computer is only a customer online until you run `set-role` there.
+
+### Android
+
+**Signing key (once).** Keep it outside the repo and back up the whole folder with its password. Android only installs
+an update signed with the same key.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\usekwu-keys"
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\usekwu-keys\usekwu-upload.jks" -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 -validity 10000
+notepad "$env:USERPROFILE\usekwu-keys\key.properties"
+```
+
+`keytool` asks for a password (letters and digits only, to avoid escaping). Put this in `key.properties`, using the
+same password twice:
+
+```properties
+storeFile=usekwu-upload.jks
+storePassword=YOUR_PASSWORD
+keyAlias=upload
+keyPassword=YOUR_PASSWORD
+```
+
+To keep the folder somewhere else, set `USEKWU_KEY_PROPERTIES` to the full path of `key.properties`.
+
+**Build** (raise the number after `+` in `version:` in `pubspec.yaml` for every build you share):
+
+```powershell
+cd apps/mobile
+flutter build apk --release --dart-define=API_BASE_URL=https://YOUR-API.up.railway.app
+```
+
+The build stops if the signing key is missing or the API address is not `https://`.
+
+**Share the APK** (`build/app/outputs/flutter-apk/app-release.apk`): upload it to Google Drive and send the link. On
+the phone, open the file, allow installs from that app when Android asks, and tap Install. If a debug build is already
+on the phone, uninstall it first, because it has a different signature.
+
+**Or use Play Store internal testing** (needs a Google Play developer account): run the same command with `appbundle`
+instead of `apk`, upload `build/app/outputs/bundle/release/app-release.aab` under Testing > Internal testing, add the
+testers' emails and send them the invite link.
+
+### iOS (TestFlight)
+
+iPhone apps cannot be built on Windows. You need:
+
+- An Apple Developer Program membership (paid yearly), ideally in the business's name.
+- A Mac with Xcode, or a cloud build service such as Codemagic connected to the Git repository.
+
+Steps:
+
+1. In the Apple Developer portal, register the bundle id `com.usekwugrill.customer`.
+2. In App Store Connect, create a new iOS app with that bundle id.
+3. Set up signing. On a Mac: open `ios/Runner.xcworkspace` in Xcode, then Runner > Signing & Capabilities, choose the
+   team and keep "Automatically manage signing" on. On Codemagic: add an App Store Connect API key and use its
+   automatic code signing.
+4. Build, with a higher build number each time:
+
+   ```bash
+   cd apps/mobile
+   flutter build ipa --release --dart-define=API_BASE_URL=https://YOUR-API.up.railway.app
+   ```
+
+5. Upload `build/ios/ipa/*.ipa` with Apple's Transporter app (Codemagic can publish to TestFlight itself).
+6. In App Store Connect > TestFlight, answer the export compliance question once the build is processed.
+7. Add testers. Internal testers (members of your App Store Connect team) get it straight away; external testers,
+   such as the client, first need Apple's beta review.
+8. Testers install the **TestFlight** app and open the invite.
+
+The Android checks for the API address do not run on iOS, so check the `--dart-define` value yourself.
+
+### Before real customers
+
+- Remove the test accounts (`test@usekwu.dev`, `kitchen@usekwu.dev`) from Firebase and use strong passwords.
+- Give the owner their own manager account.
+
 ## API endpoints
 
-All errors share one shape: `{ "error": "Bad Request", "message": "...", "details"?: [...] }`.
+All errors share one shape: `{ "error": "Bad Request", "message": "...", "code"?: "...", "details"?: [...] }`.
+`code` is a stable reason for the apps to act on, e.g. `ZONE_UNAVAILABLE` (`422`: the delivery zone is missing or
+switched off).
 
-| Method & path                          | Access    | Notes                                                                                                        |
-| -------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                          | public    | `503` if the database is down                                                                                |
-| `GET /menu`                            | public    | categories > products > variants / add-ons; available items only                                             |
-| `GET /me`                              | signed in | profile `{ id, email, name, phone, role, createdAt }` (created on first request)                             |
-| `PATCH /me`                            | signed in | `{ name?, phone? }`; phone normalised to `+234…`; `null` clears                                              |
-| `GET/POST /admin/categories`           | MANAGER   | list includes `productCount`                                                                                 |
-| `PATCH/DELETE /admin/categories/:id`   | MANAGER   | delete refused (`409`) while the category has products                                                       |
-| `GET/POST /admin/products`             | MANAGER   | `?categoryId=` filter; create needs `variants` (at least 1)                                                  |
-| `GET/PATCH/DELETE /admin/products/:id` | MANAGER   | PATCH `variants`/`addOns` replace the list: items with `id` update, without create, missing ones are deleted |
+| `code`             | Status | Meaning                                                                                                                                                       |
+| ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZONE_UNAVAILABLE` | 422    | The address's delivery zone is missing or switched off.                                                                                                       |
+| `CART_INVALID`     | 422    | Some cart lines can't be ordered. `details` lists each one: `{ index, productId, variantId, productName, message, problems: [{ code, message, addOnId? }] }`. |
+| `PRICE_CHANGED`    | 409    | The recalculated total differs from `expectedTotalKobo`. `details.quote` is the new quote; no order was created.                                              |
+| `PHONE_REQUIRED`   | 400    | No contact phone at checkout and none on the profile.                                                                                                         |
+
+| Method & path                            | Access                       | Notes                                                                                                                                                                                              |
+| ---------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                            | public                       | `503` if the database is down                                                                                                                                                                      |
+| `GET /menu`                              | public                       | categories > products > variants / add-ons; available items only                                                                                                                                   |
+| `GET /delivery-zones`                    | public                       | active Port Harcourt zones `{ id, name, feeKobo }`, by `sortOrder` then name                                                                                                                       |
+| `GET /me`                                | signed in                    | profile `{ id, email, name, phone, role, createdAt }` (created on first request)                                                                                                                   |
+| `PATCH /me`                              | signed in                    | `{ name?, phone? }`; phone normalised to `+234…`; `null` clears                                                                                                                                    |
+| `GET/POST /me/addresses`                 | signed in                    | own saved addresses `{ label, addressLine, landmark?, deliveryZoneId }`; first one becomes default                                                                                                 |
+| `GET/PATCH/DELETE /me/addresses/:id`     | signed in                    | someone else's address answers `404`; deleting the default promotes the newest remaining                                                                                                           |
+| `POST /me/addresses/:id/default`         | signed in                    | make this the default address (exactly one per customer)                                                                                                                                           |
+| `POST /checkout/quote`                   | signed in                    | `{ items: [{ productId, variantId, addOnIds, quantity }], addressId }` → priced lines, subtotal, delivery fee, total (server prices only)                                                          |
+| `POST /orders`                           | signed in                    | same body + `contactPhone?` (defaults to profile), `notes?`, `expectedTotalKobo`; header `Idempotency-Key`. Creates a `PENDING_PAYMENT` order (`201`); a repeated key returns the original (`200`) |
+| `GET /orders`, `GET /orders/:id`         | signed in                    | own orders only (latest 50, newest first); anyone else's answers `404`                                                                                                                             |
+| `GET/POST /admin/categories`             | MANAGER                      | list includes `productCount`                                                                                                                                                                       |
+| `PATCH/DELETE /admin/categories/:id`     | MANAGER                      | delete refused (`409`) while the category has products                                                                                                                                             |
+| `GET/POST /admin/products`               | MANAGER                      | `?categoryId=` filter; create needs `variants` (at least 1)                                                                                                                                        |
+| `GET/PATCH/DELETE /admin/products/:id`   | MANAGER                      | PATCH `variants`/`addOns` replace the list: items with `id` update, without create, missing ones are deleted                                                                                       |
+| `GET/POST /admin/delivery-zones`         | MANAGER                      | list includes inactive zones and `orderCount`                                                                                                                                                      |
+| `PATCH/DELETE /admin/delivery-zones/:id` | MANAGER                      | edit name, fee, `sortOrder`, `isActive`; delete refused (`409`) once orders use the zone: deactivate instead                                                                                       |
+| `GET /admin/orders`                      | MANAGER, KITCHEN, DISPATCHER | read-only, newest first, 50 per page; `?status=` filter; for the next page pass `nextBefore` as `?before=`                                                                                         |
+| `GET /admin/orders/:id`                  | MANAGER, KITCHEN, DISPATCHER | read-only: items, delivery details, customer and status history                                                                                                                                    |
 
 Prices are integers in kobo. Toggle availability with `PATCH { "isAvailable": false }`.
 

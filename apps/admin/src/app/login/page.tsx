@@ -13,9 +13,9 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Once signed in, the dashboard layout decides what to show (menu, or "not a manager")
+  // Once signed in, the dashboard layout decides what to show (their pages, or "staff only")
   useEffect(() => {
-    if (status !== 'signedOut' && status !== 'loading') router.replace('/products');
+    if (status !== 'signedOut' && status !== 'loading') router.replace('/orders');
   }, [status, router]);
 
   async function onSubmit(event: React.FormEvent) {
@@ -37,8 +37,8 @@ export default function LoginPage() {
         className="w-full max-w-sm space-y-5 rounded-xl border border-stone-200 bg-white p-8 shadow-sm"
       >
         <div>
-          <h1 className="text-xl font-semibold">Usekwu Grill Admin</h1>
-          <p className="text-sm text-stone-500">Managers only. Sign in with your staff email.</p>
+          <h1 className="text-xl font-semibold">Usekwu Grill Staff</h1>
+          <p className="text-sm text-stone-500">Staff only. Sign in with your staff email.</p>
         </div>
         <Field label="Email">
           <Input

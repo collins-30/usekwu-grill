@@ -1,34 +1,37 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../menu/presentation/menu_screen.dart';
+import '../orders/presentation/my_orders_screen.dart';
 import '../profile/presentation/profile_screen.dart';
+import 'home_tab.dart';
 
-/// Signed-in shell: bottom navigation between Menu and Profile.
-class HomeShell extends StatefulWidget {
+/// Signed-in shell: bottom navigation between Menu, Orders and Profile.
+class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
-}
-
-class _HomeShellState extends State<HomeShell> {
-  var _index = 0;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tab = ref.watch(homeTabProvider);
     return Scaffold(
       body: IndexedStack(
-        index: _index,
-        children: const [MenuScreen(), ProfileScreen()],
+        index: tab.index,
+        children: const [MenuScreen(), MyOrdersScreen(), ProfileScreen()],
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
+        selectedIndex: tab.index,
+        onDestinationSelected: (index) =>
+            ref.read(homeTabProvider.notifier).select(HomeTab.values[index]),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.restaurant_menu_outlined),
             selectedIcon: Icon(Icons.restaurant_menu),
             label: 'Menu',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Orders',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
