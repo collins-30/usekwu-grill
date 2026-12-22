@@ -1,11 +1,13 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { MAX_LINES, type Quote, quoteCart } from '../checkout/pricing.js';
+import type { Config } from '../config.js';
 import { isUniqueViolation, type PrismaClient } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { HttpError, notFound, parse } from '../http/errors.js';
 import { requireActiveZone } from '../lib/delivery-zones.js';
 import { nigerianPhone } from '../lib/phone.js';
+import { paymentState } from '../payments/payment-state.js';
 import { currentUser } from '../plugins/auth.js';
 
 export const PRICE_CHANGED = 'PRICE_CHANGED';
@@ -64,6 +66,7 @@ export const orderSelect = {
   subtotalKobo: true,
   deliveryFeeKobo: true,
   totalKobo: true,
+  paymentDueAt: true,
   createdAt: true,
   updatedAt: true,
   items: {
@@ -83,6 +86,26 @@ export const orderSelect = {
 } satisfies Prisma.OrderSelect;
 
 type Db = PrismaClient | Prisma.TransactionClient;
+
+/** An order as the customer sees it, plus what to show about its payment. */
+const customerOrderSelect = {
+  ...orderSelect,
+  payments: {
+    orderBy: { createdAt: 'desc' },
+    select: { method: true, status: true, needsReview: true },
+  },
+} satisfies Prisma.OrderSelect;
+
+function withPaymentState({
+  payments,
+  ...order
+}: Prisma.OrderGetPayload<{ select: typeof customerOrderSelect }>) {
+  return {
+    ...order,
+    paymentState: paymentState(order.status, payments),
+    paymentMethod: payments[0]?.method ?? null,
+  };
+}
 
 /** The customer's own address (someone else's is "not found", AUTH-03) with an active zone. */
 async function loadDeliveryAddress(db: Db, userId: string, addressId: string) {
@@ -114,10 +137,10 @@ function idempotencyKeyOf(request: FastifyRequest) {
  * Checkout and the customer's own orders. Payment is NOT taken here: a new order waits in
  * PENDING_PAYMENT (card payments via Monnify and POS transfers come in Phase 5).
  */
-export const orderRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = async (
-  app,
-  { prisma },
-) => {
+export const orderRoutes: FastifyPluginAsync<{
+  prisma: PrismaClient;
+  config: Pick<Config, 'PAYMENT_WINDOW_MINUTES'>;
+}> = async (app, { prisma, config }) => {
   app.addHook('onRequest', app.authenticate);
 
   /** Prices a cart for a saved address. Never trusts prices sent by the app. */
@@ -172,6 +195,7 @@ export const orderRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = async (
           data: {
             customerId: user.id,
             idempotencyKey,
+            paymentDueAt: new Date(Date.now() + config.PAYMENT_WINDOW_MINUTES * 60_000),
             status: 'PENDING_PAYMENT',
             fulfilment: 'DELIVERY',
             deliveryZoneId: zone.id,
@@ -222,18 +246,18 @@ export const orderRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = async (
       where: { customerId: currentUser(request).id },
       orderBy: { createdAt: 'desc' },
       take: 50,
-      select: orderSelect,
+      select: customerOrderSelect,
     });
-    return { orders };
+    return { orders: orders.map(withPaymentState) };
   });
 
   app.get('/orders/:id', async (request) => {
     const { id } = parse(IdParams, request.params);
     const order = await prisma.order.findFirst({
       where: { id, customerId: currentUser(request).id },
-      select: orderSelect,
+      select: customerOrderSelect,
     });
     if (!order) throw notFound('Order');
-    return { order };
+    return { order: withPaymentState(order) };
   });
 };

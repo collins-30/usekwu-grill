@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { bearer, buildTestApp, prisma, resetDb } from './helpers.js';
+import { bearer, buildTestApp, prisma, resetDb, testConfig } from './helpers.js';
 
 interface Ids {
   zone: string;
@@ -234,6 +234,19 @@ describe('checkout and orders', () => {
       ]);
     });
 
+    it('sets the payment deadline from the card payment window (30 minutes by default)', async () => {
+      const before = Date.now();
+      const res = await placeOrder();
+      const after = Date.now();
+      expect(res.statusCode, res.body).toBe(201);
+
+      const dueAt = new Date(res.json().order.paymentDueAt).getTime();
+      const windowMs = testConfig.PAYMENT_WINDOW_MINUTES * 60_000;
+      expect(testConfig.PAYMENT_WINDOW_MINUTES).toBe(30);
+      expect(dueAt).toBeGreaterThanOrEqual(before + windowMs - 1000);
+      expect(dueAt).toBeLessThanOrEqual(after + windowMs + 1000);
+    });
+
     it('keeps the snapshot when the menu, zone or address changes later', async () => {
       const { order } = (await placeOrder()).json();
       await prisma.variant.update({
@@ -422,6 +435,19 @@ describe('checkout and orders', () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.json().orders.map((o: { number: number }) => o.number)).toEqual([2, 1]);
+    });
+
+    it('shows what to tell the customer about payment', async () => {
+      const placed = (await placeOrder()).json().order;
+      const unpaid = await get(`/orders/${placed.id}`);
+      expect(unpaid.json().order).toMatchObject({ paymentState: 'UNPAID', paymentMethod: null });
+      expect(unpaid.json().order.payments).toBeUndefined();
+
+      await prisma.payment.create({
+        data: { orderId: placed.id, method: 'TRANSFER', provider: 'POS', amountKobo: 1 },
+      });
+      const list = (await get('/orders')).json().orders;
+      expect(list[0]).toMatchObject({ paymentState: 'PENDING', paymentMethod: 'TRANSFER' });
     });
 
     it("AUTH-03: never shows another customer's orders", async () => {

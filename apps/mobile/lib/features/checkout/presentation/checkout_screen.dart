@@ -10,10 +10,10 @@ import '../../addresses/presentation/address_form_screen.dart';
 import '../../addresses/presentation/addresses_screen.dart';
 import '../../cart/application/cart_controller.dart';
 import '../../orders/presentation/order_detail_screen.dart';
+import '../../payments/presentation/pay_screen.dart';
 import '../../profile/application/profile_controller.dart';
 import '../application/checkout_controller.dart';
 import '../domain/quote.dart';
-import 'order_placed_screen.dart';
 
 /// Checkout: delivery address, the server's quote, phone confirmation, notes and
 /// "Place order". Totals shown here come from the server, never from the cart.
@@ -84,7 +84,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     switch (outcome) {
       case OrderPlaced(:final order):
         await Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => OrderPlacedScreen(order: order)),
+          MaterialPageRoute(
+            builder: (_) => PayScreen(order: order, justPlaced: true),
+          ),
         );
       case PriceChangedOutcome(:final oldTotalKobo, :final newQuote):
         final confirmed = await showDialog<bool>(

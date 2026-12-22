@@ -110,21 +110,62 @@ export function PageHeader({ title, actions }: { title: string; actions?: ReactN
   );
 }
 
-export function Badge({
-  tone,
-  children,
-}: {
-  tone: 'green' | 'stone' | 'amber';
-  children: ReactNode;
-}) {
+export type BadgeTone = 'green' | 'stone' | 'amber' | 'red';
+
+export function Badge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
   const tones = {
     green: 'bg-green-100 text-green-800',
     stone: 'bg-stone-200 text-stone-700',
     amber: 'bg-amber-100 text-amber-800',
+    red: 'bg-red-100 text-red-800',
   };
   return (
     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>
       {children}
     </span>
+  );
+}
+
+/** A small modal to double-check an important action before it happens. */
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  children: ReactNode;
+  confirmLabel: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !busy) onCancel();
+      }}
+    >
+      <div className="w-full max-w-md space-y-4 rounded-xl bg-white p-6 shadow-lg">
+        <h2 id="confirm-dialog-title" className="text-lg font-semibold">
+          {title}
+        </h2>
+        <div className="space-y-2 text-sm text-stone-700">{children}</div>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" disabled={busy} onClick={onCancel} autoFocus>
+            Go back
+          </Button>
+          <Button disabled={busy} onClick={onConfirm}>
+            {busy ? 'Working…' : confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

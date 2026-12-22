@@ -105,7 +105,7 @@ npm run dev:api                                    # the dashboard needs the API
 npm run dev:admin                                  # http://localhost:3001
 ```
 
-Screens: **Orders** (read-only: newest first, filter by status, detail page; times are shown in Nigerian time), **Delivery zones** (Port Harcourt areas: fee, order, active switch; warns about active zones with a ₦0 fee), **Products** (filter by category, availability toggle, delete; create/edit with
+Screens: **Orders** (newest first, filter by status, payment column, detail page with the payment section; times are shown in Nigerian time. Managers see payment references and the full payment log and confirm bank transfers from the POS receipt; kitchen and dispatch see only whether an order is paid), **Needs review** (late payments, wrong amounts, failed refunds: refund late card payments or note what was done), **Settings** (the POS bank account customers transfer to), **Delivery zones** (Port Harcourt areas: fee, order, active switch; warns about active zones with a ₦0 fee), **Products** (filter by category, availability toggle, delete; create/edit with
 sizes/variants and add-ons, prices typed in naira) and **Categories** (create, edit inline,
 show/hide, delete when empty).
 
@@ -116,12 +116,26 @@ Flutter + Riverpod + dio. Email sign-up / sign-in / sign-out (Firebase), a profi
 
 Shopping flow: product sheet (size, extras, quantity) → cart (saved on the phone with
 `shared_preferences`, badge on the menu) → saved addresses with a delivery-zone dropdown →
-checkout (server quote, rider phone confirmation) → order placed, awaiting payment → My Orders.
+checkout (server quote, rider phone confirmation) → "How do you want to pay?" → My Orders.
 Prices in the cart are display-only; the checkout quote from the API is the only price that counts.
 "Place order" sends `expectedTotalKobo` and an `Idempotency-Key` created once per checkout screen
 and reused on retry. `PRICE_CHANGED` shows the new total and asks again; `CART_INVALID` highlights
 the problem items in the cart; `ZONE_UNAVAILABLE` asks for another address. The cart is cleared on
 sign-out.
+Paying: after placing an order (or from the order's "Pay now" button) the customer picks
+**card** or **bank transfer**.
+
+- Card opens the Monnify checkout inside the app. When the page reaches
+  `/payments/monnify/return` (or the customer closes it) the app asks
+  `GET /orders/:id/payment-status` again and again, waiting longer each time (about a minute
+  altogether), and shows "Payment confirmed", "Payment pending, we'll update you" or
+  "Payment failed, try again". Only the server's answer counts. Coming back from the card
+  page, or a network error, never shows success.
+- Bank transfer shows the restaurant's account, the exact amount and the narration
+  (`Order N`), each with a copy button. The order is confirmed when a manager enters the POS
+  receipt in the admin dashboard.
+- My Orders and the order detail show the payment state. Pull down to refresh.
+
 Android application id / iOS bundle id: `com.usekwugrill.customer`.
 
 ```
@@ -135,7 +149,8 @@ lib/
     menu/              GET /menu, product sheet (size, extras, quantity)
     cart/              cart provider (persisted), CART_INVALID problems, cart screen
     addresses/         /me/addresses + /delivery-zones, list and form
-    checkout/          quote, place order, error outcomes, order placed screen
+    checkout/          quote, place order, error outcomes
+    payments/          choose card or transfer, Monnify webview, status polling, transfer details
     orders/            My Orders list and detail
     home/              bottom navigation (Menu, Orders, Profile)
 ```
@@ -160,6 +175,40 @@ For a physical phone, start the API with `HOST=0.0.0.0` so it accepts connection
 Debug builds allow plain `http://`; release builds need an `https://` API.
 
 Checks: `flutter analyze` and `flutter test` in `apps/mobile`.
+
+## Card payments (Monnify)
+
+Card payments go through Monnify's hosted checkout. The API only treats a payment as paid after
+asking Monnify's status API: never because of the app, a browser redirect or a webhook body alone.
+
+- Put the **sandbox** keys in `services/api/.env` (see `.env.example`). Never paste keys into chat
+  or commit them.
+- `npm run monnify:check -w services/api` starts a ₦100 sandbox payment and prints the checkout
+  link; `npm run monnify:check -w services/api -- CHECK-...` shows its status after paying.
+  Sandbox test card: `4111 1111 1111 1111`, expiry 10/27, CVV 123, PIN 1234.
+
+### Missed webhooks and unpaid orders
+
+Every minute (`PAYMENT_CHECK_INTERVAL_SECONDS`) the API itself:
+
+- asks Monnify about card payments from the last 24 hours that are still pending, waiting longer
+  between checks each time (1, 2, 4 … 60 minutes). An error never counts as paid or unpaid;
+- cancels unpaid orders past their deadline (30 minutes, or while a card link still works), after
+  asking Monnify whether they were paid. If Monnify is down it waits, for up to 24 hours.
+
+### Testing the webhook locally
+
+Monnify must reach your PC over the internet, so use a temporary tunnel:
+
+1. Install once: `winget install --id Cloudflare.cloudflared`, then open a new terminal.
+2. With the API running, start a tunnel: `cloudflared tunnel --url http://localhost:3000`. It
+   prints an address like `https://random-words.trycloudflare.com` (new each time).
+3. In the Monnify dashboard (sandbox) → **Developers → Webhook URLs**, set **Transaction
+   completion** (and **Refund completion**) to `https://<that-address>/webhooks/monnify`.
+4. Pay a new order by card. The API log shows `Monnify webhook handled` with `outcome: confirmed`,
+   and the order moves to **Confirmed** in admin.
+5. Stop the tunnel (Ctrl+C) when done. Anyone with the address can reach your local API while it
+   runs, so don't leave it open.
 
 ## Test builds
 
@@ -310,27 +359,38 @@ switched off).
 | `PRICE_CHANGED`    | 409    | The recalculated total differs from `expectedTotalKobo`. `details.quote` is the new quote; no order was created.                                              |
 | `PHONE_REQUIRED`   | 400    | No contact phone at checkout and none on the profile.                                                                                                         |
 
-| Method & path                            | Access                       | Notes                                                                                                                                                                                              |
-| ---------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                            | public                       | `503` if the database is down                                                                                                                                                                      |
-| `GET /menu`                              | public                       | categories > products > variants / add-ons; available items only                                                                                                                                   |
-| `GET /delivery-zones`                    | public                       | active Port Harcourt zones `{ id, name, feeKobo }`, by `sortOrder` then name                                                                                                                       |
-| `GET /me`                                | signed in                    | profile `{ id, email, name, phone, role, createdAt }` (created on first request)                                                                                                                   |
-| `PATCH /me`                              | signed in                    | `{ name?, phone? }`; phone normalised to `+234…`; `null` clears                                                                                                                                    |
-| `GET/POST /me/addresses`                 | signed in                    | own saved addresses `{ label, addressLine, landmark?, deliveryZoneId }`; first one becomes default                                                                                                 |
-| `GET/PATCH/DELETE /me/addresses/:id`     | signed in                    | someone else's address answers `404`; deleting the default promotes the newest remaining                                                                                                           |
-| `POST /me/addresses/:id/default`         | signed in                    | make this the default address (exactly one per customer)                                                                                                                                           |
-| `POST /checkout/quote`                   | signed in                    | `{ items: [{ productId, variantId, addOnIds, quantity }], addressId }` → priced lines, subtotal, delivery fee, total (server prices only)                                                          |
-| `POST /orders`                           | signed in                    | same body + `contactPhone?` (defaults to profile), `notes?`, `expectedTotalKobo`; header `Idempotency-Key`. Creates a `PENDING_PAYMENT` order (`201`); a repeated key returns the original (`200`) |
-| `GET /orders`, `GET /orders/:id`         | signed in                    | own orders only (latest 50, newest first); anyone else's answers `404`                                                                                                                             |
-| `GET/POST /admin/categories`             | MANAGER                      | list includes `productCount`                                                                                                                                                                       |
-| `PATCH/DELETE /admin/categories/:id`     | MANAGER                      | delete refused (`409`) while the category has products                                                                                                                                             |
-| `GET/POST /admin/products`               | MANAGER                      | `?categoryId=` filter; create needs `variants` (at least 1)                                                                                                                                        |
-| `GET/PATCH/DELETE /admin/products/:id`   | MANAGER                      | PATCH `variants`/`addOns` replace the list: items with `id` update, without create, missing ones are deleted                                                                                       |
-| `GET/POST /admin/delivery-zones`         | MANAGER                      | list includes inactive zones and `orderCount`                                                                                                                                                      |
-| `PATCH/DELETE /admin/delivery-zones/:id` | MANAGER                      | edit name, fee, `sortOrder`, `isActive`; delete refused (`409`) once orders use the zone: deactivate instead                                                                                       |
-| `GET /admin/orders`                      | MANAGER, KITCHEN, DISPATCHER | read-only, newest first, 50 per page; `?status=` filter; for the next page pass `nextBefore` as `?before=`                                                                                         |
-| `GET /admin/orders/:id`                  | MANAGER, KITCHEN, DISPATCHER | read-only: items, delivery details, customer and status history                                                                                                                                    |
+| Method & path                                 | Access                                                          | Notes                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                 | public                                                          | `503` if the database is down                                                                                                                                                                                                                                                                                                |
+| `GET /menu`                                   | public                                                          | categories > products > variants / add-ons; available items only                                                                                                                                                                                                                                                             |
+| `GET /delivery-zones`                         | public                                                          | active Port Harcourt zones `{ id, name, feeKobo }`, by `sortOrder` then name                                                                                                                                                                                                                                                 |
+| `GET /me`                                     | signed in                                                       | profile `{ id, email, name, phone, role, createdAt }` (created on first request)                                                                                                                                                                                                                                             |
+| `PATCH /me`                                   | signed in                                                       | `{ name?, phone? }`; phone normalised to `+234…`; `null` clears                                                                                                                                                                                                                                                              |
+| `GET/POST /me/addresses`                      | signed in                                                       | own saved addresses `{ label, addressLine, landmark?, deliveryZoneId }`; first one becomes default                                                                                                                                                                                                                           |
+| `GET/PATCH/DELETE /me/addresses/:id`          | signed in                                                       | someone else's address answers `404`; deleting the default promotes the newest remaining                                                                                                                                                                                                                                     |
+| `POST /me/addresses/:id/default`              | signed in                                                       | make this the default address (exactly one per customer)                                                                                                                                                                                                                                                                     |
+| `POST /checkout/quote`                        | signed in                                                       | `{ items: [{ productId, variantId, addOnIds, quantity }], addressId }` → priced lines, subtotal, delivery fee, total (server prices only)                                                                                                                                                                                    |
+| `POST /orders`                                | signed in                                                       | same body + `contactPhone?` (defaults to profile), `notes?`, `expectedTotalKobo`; header `Idempotency-Key`. Creates a `PENDING_PAYMENT` order (`201`); a repeated key returns the original (`200`)                                                                                                                           |
+| `GET /orders`, `GET /orders/:id`              | signed in                                                       | own orders only (latest 50, newest first); anyone else's answers `404`                                                                                                                                                                                                                                                       |
+| `POST /orders/:id/payments/card`              | signed in (own order)                                           | starts a Monnify card checkout for the order total from the database → `{ checkoutUrl, paymentReference, expiresAt }` (`201`); an unexpired pending checkout is reused (`200`). `409` `ORDER_NOT_PAYABLE` / `PAYMENT_WINDOW_CLOSED` / `PAYMENT_IN_PROGRESS`, `502` `PAYMENT_PROVIDER_UNAVAILABLE`. Never marks anything paid |
+| `GET /payment-settings/transfer`              | signed in                                                       | `{ account: { bankName, accountName, accountNumber } }`, or `account: null` until a manager sets it                                                                                                                                                                                                                          |
+| `POST /orders/:id/payments/transfer`          | signed in (own order)                                           | customer chose bank transfer: records a pending payment, extends the deadline to 2 hours after ordering (`TRANSFER_WINDOW_MINUTES`) and returns the account, amount and narration. `503` `TRANSFER_UNAVAILABLE` if no account is set                                                                                         |
+| `GET /orders/:id/payment-status`              | signed in (own order)                                           | asks Monnify, settles the payment, and returns `{ state, verified, order, payment }`; `state` is `UNPAID`, `PENDING`, `FAILED`, `PAID`, `CANCELLED`, `REVIEW` or `REFUNDED`. `verified: false` means Monnify couldn't be reached. Safe to poll                                                                               |
+| `GET /payments/monnify/return`                | public                                                          | where Monnify sends the customer after the card page (`?paymentReference=`). Shows "Return to the app" only, never a payment result                                                                                                                                                                                          |
+| `POST /webhooks/monnify`                      | Monnify only (HMAC `monnify-signature`, optional IP allow-list) | raw body checked before parsing; bad signature `401` + `WEBHOOK_REJECTED` logged. Confirms only after re-checking Monnify's status API; duplicates ignored; wrong amount → `AMOUNT_MISMATCH` + needs review; paid after cancel → `LATE_PAYMENT` + needs review; refund events mark `REFUNDED`                                |
+| `GET/POST /admin/categories`                  | MANAGER                                                         | list includes `productCount`                                                                                                                                                                                                                                                                                                 |
+| `PATCH/DELETE /admin/categories/:id`          | MANAGER                                                         | delete refused (`409`) while the category has products                                                                                                                                                                                                                                                                       |
+| `GET/POST /admin/products`                    | MANAGER                                                         | `?categoryId=` filter; create needs `variants` (at least 1)                                                                                                                                                                                                                                                                  |
+| `GET/PATCH/DELETE /admin/products/:id`        | MANAGER                                                         | PATCH `variants`/`addOns` replace the list: items with `id` update, without create, missing ones are deleted                                                                                                                                                                                                                 |
+| `GET/POST /admin/delivery-zones`              | MANAGER                                                         | list includes inactive zones and `orderCount`                                                                                                                                                                                                                                                                                |
+| `PATCH/DELETE /admin/delivery-zones/:id`      | MANAGER                                                         | edit name, fee, `sortOrder`, `isActive`; delete refused (`409`) once orders use the zone: deactivate instead                                                                                                                                                                                                                 |
+| `GET /admin/orders`                           | MANAGER, KITCHEN, DISPATCHER                                    | read-only, newest first, 50 per page; `?status=` filter; for the next page pass `nextBefore` as `?before=`                                                                                                                                                                                                                   |
+| `GET /admin/orders/:id`                       | MANAGER, KITCHEN, DISPATCHER                                    | read-only: items, delivery details, customer and status history                                                                                                                                                                                                                                                              |
+| `GET`, `PUT /admin/payment-settings/transfer` | MANAGER                                                         | the POS bank details customers transfer to                                                                                                                                                                                                                                                                                   |
+| `POST /admin/orders/:id/confirm-transfer`     | MANAGER                                                         | `{ posReceiptRef, amountKobo }`. Confirms the order. Receipt already used or order not awaiting payment `409`, wrong amount `422`; every attempt is logged                                                                                                                                                                   |
+| `GET /admin/payments/review`                  | MANAGER                                                         | payments that need a manager (late payment, wrong amount, failed refund) with their order and log                                                                                                                                                                                                                            |
+| `POST /admin/payments/:id/review`             | MANAGER                                                         | `{ note }`: clears "needs review" and keeps the note                                                                                                                                                                                                                                                                         |
+| `POST /admin/payments/:id/refund`             | MANAGER                                                         | refunds a late or extra card payment through Monnify (never the payment that paid a live order); `409` if not allowed or already in progress, `502` if Monnify refuses                                                                                                                                                       |
 
 Prices are integers in kobo. Toggle availability with `PATCH { "isAvailable": false }`.
 

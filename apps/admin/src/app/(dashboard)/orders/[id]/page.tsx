@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { PaymentSection } from '@/components/payment-section';
 import { Badge, Button, ErrorBox, PageHeader, Spinner } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { formatNaira } from '@/lib/money';
@@ -15,11 +16,15 @@ import {
 import type { OrderDetail } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
-/** Read-only: status changes are not part of this phase. */
+/** Order details. Managers can also confirm bank transfers and deal with payment problems. */
 export default function OrderPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { data: order, error } = useLoad(
+  const {
+    data: order,
+    error,
+    reload,
+  } = useLoad(
     () =>
       apiFetch<{ order: OrderDetail }>(`/admin/orders/${encodeURIComponent(id)}`).then(
         (r) => r.order,
@@ -43,7 +48,7 @@ export default function OrderPage() {
       />
       <ErrorBox message={error} />
       {!order && !error && <Spinner />}
-      {order && <OrderView order={order} />}
+      {order && <OrderView order={order} onChanged={reload} />}
     </>
   );
 }
@@ -66,7 +71,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function OrderView({ order }: { order: OrderDetail }) {
+function OrderView({ order, onChanged }: { order: OrderDetail; onChanged: () => void }) {
   return (
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center gap-3 text-stone-600">
@@ -79,6 +84,8 @@ function OrderView({ order }: { order: OrderDetail }) {
           <strong>Customer note:</strong> {order.notes}
         </div>
       )}
+
+      <PaymentSection order={order} onChanged={onChanged} />
 
       <Card title="Items">
         <ul className="divide-y divide-stone-200">

@@ -14,6 +14,7 @@ import {
   orderStatusTone,
   orderZone,
 } from '@/lib/orders';
+import { PAYMENT_STATUS_LABELS, paymentStatusTone } from '@/lib/payments';
 import type { OrderSummary } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
@@ -92,7 +93,7 @@ function OrdersList() {
         <div
           className={`overflow-x-auto rounded-xl border border-stone-200 bg-white ${loading ? 'opacity-60' : ''}`}
         >
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[860px] text-sm">
             <thead className="bg-stone-50 text-left text-stone-600">
               <tr>
                 <th className="px-4 py-3 font-medium">Order</th>
@@ -101,6 +102,7 @@ function OrdersList() {
                 <th className="px-4 py-3 font-medium">Zone</th>
                 <th className="px-4 py-3 text-right font-medium">Total</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Payment</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-200">
@@ -124,6 +126,19 @@ function OrdersList() {
                     <Badge tone={orderStatusTone(order.status)}>
                       {ORDER_STATUS_LABELS[order.status]}
                     </Badge>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {order.payment ? (
+                      <span className="flex items-center gap-2">
+                        {order.payment.method === 'CARD' ? 'Card' : 'Transfer'}
+                        <Badge tone={paymentStatusTone(order.payment.status)}>
+                          {PAYMENT_STATUS_LABELS[order.payment.status]}
+                        </Badge>
+                        {order.needsReview && <Badge tone="red">Review</Badge>}
+                      </span>
+                    ) : (
+                      <span className="text-stone-400">-</span>
+                    )}
                   </td>
                 </tr>
               ))}

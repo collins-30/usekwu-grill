@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "token": "tsx scripts/get-token.ts",
     "set-role": "tsx scripts/set-role.ts",
+    "monnify:check": "tsx scripts/monnify-check.ts",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

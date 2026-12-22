@@ -67,6 +67,11 @@ class _OrderTile extends StatelessWidget {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           OrderStatusChip(status: order.status),
+          if (order.status == 'PENDING_PAYMENT' || order.status == 'CANCELLED')
+            Text(
+              order.paymentLabel,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
         ],
       ),
       onTap: () => Navigator.of(context).push(

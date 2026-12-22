@@ -12,6 +12,8 @@ const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: '/products', label: 'Products', roles: ['MANAGER'] },
   { href: '/categories', label: 'Categories', roles: ['MANAGER'] },
   { href: '/zones', label: 'Delivery zones', roles: ['MANAGER'] },
+  { href: '/review', label: 'Needs review', roles: ['MANAGER'] },
+  { href: '/settings', label: 'Settings', roles: ['MANAGER'] },
 ];
 
 /** Name at the top, so staff can see which kind of account they are using. */
@@ -83,7 +85,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <span className="font-semibold text-brand-600">
               {(profile && TITLES[profile.role]) ?? 'Usekwu Grill Staff'}
             </span>
-            <nav className="flex gap-1">
+            <nav className="flex flex-wrap gap-1">
               {nav.map((item) => {
                 const active = pathname.startsWith(item.href);
                 return (

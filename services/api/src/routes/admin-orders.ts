@@ -1,12 +1,16 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { PrismaClient } from '../db.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { OrderStatus } from '../generated/prisma/enums.js';
 import { notFound, parse } from '../http/errors.js';
-import { requireRole } from '../plugins/auth.js';
+import { managerPaymentSelect, refundBlocker, staffPaymentSelect } from '../payments/admin-view.js';
+import { currentUser, requireRole } from '../plugins/auth.js';
 import { orderSelect } from './orders.js';
 
 export const ORDERS_PAGE_SIZE = 50;
+
+type ManagerPayment = Prisma.PaymentGetPayload<{ select: typeof managerPaymentSelect }>;
 
 const ListQuery = z.object({
   status: z.enum(OrderStatus).optional(),
@@ -17,7 +21,7 @@ const IdParams = z.object({ id: z.string().min(1) });
 
 /**
  * Read-only orders for staff (managers, kitchen, dispatchers). Registered under /admin.
- * There are no status changes here yet.
+ * Everyone sees whether an order is paid; only managers see payment references and the log.
  */
 export const adminOrderRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = async (
   app,
@@ -43,9 +47,17 @@ export const adminOrderRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = as
         totalKobo: true,
         createdAt: true,
         customer: { select: { name: true, email: true } },
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          select: { method: true, status: true, needsReview: true },
+        },
       },
     });
-    const orders = rows.slice(0, ORDERS_PAGE_SIZE);
+    const orders = rows.slice(0, ORDERS_PAGE_SIZE).map(({ payments, ...order }) => ({
+      ...order,
+      payment: payments[0] ? { method: payments[0].method, status: payments[0].status } : null,
+      needsReview: payments.some((p) => p.needsReview),
+    }));
     return {
       orders,
       nextBefore: rows.length > ORDERS_PAGE_SIZE ? orders[orders.length - 1]!.number : null,
@@ -54,6 +66,7 @@ export const adminOrderRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = as
 
   app.get('/orders/:id', async (request) => {
     const { id } = parse(IdParams, request.params);
+    const isManager = currentUser(request).role === 'MANAGER';
     const order = await prisma.order.findUnique({
       where: { id },
       select: {
@@ -63,9 +76,18 @@ export const adminOrderRoutes: FastifyPluginAsync<{ prisma: PrismaClient }> = as
           orderBy: { createdAt: 'asc' },
           select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true },
         },
+        payments: {
+          orderBy: { createdAt: 'asc' },
+          select: isManager ? managerPaymentSelect : staffPaymentSelect,
+        },
       },
     });
     if (!order) throw notFound('Order');
-    return { order };
+    if (!isManager) return { order };
+    const payments = (order.payments as unknown as ManagerPayment[]).map((payment) => ({
+      ...payment,
+      refundBlockedBecause: refundBlocker(payment, order.status),
+    }));
+    return { order: { ...order, payments } };
   });
 };

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/money.dart';
+import '../../payments/domain/payment.dart';
+import '../../payments/presentation/pay_screen.dart';
 import '../domain/order.dart';
 import 'my_orders_screen.dart';
 
@@ -29,9 +31,45 @@ class OrderDetailScreen extends StatelessWidget {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(order.paymentLabel, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Text(
+                      order.paymentState == PaymentState.pending &&
+                              order.paymentMethod == 'TRANSFER'
+                          ? "We'll confirm your order once the restaurant sees your transfer."
+                          : 'This order is waiting for payment.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PayScreen(order: order),
+                        ),
+                      ),
+                      child: Text(
+                        order.paymentState == PaymentState.unpaid
+                            ? 'Pay now'
+                            : 'Payment options',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (order.status == 'CANCELLED' &&
+              (order.paymentState == PaymentState.review ||
+                  order.paymentState == PaymentState.refunded)) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
                 child: Text(
-                  'This order is waiting for payment. Paying in the app is coming soon.',
-                  style: theme.textTheme.bodyMedium,
+                  '${order.paymentLabel}. The restaurant will contact you about your money.',
                 ),
               ),
             ),

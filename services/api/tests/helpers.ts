@@ -3,6 +3,8 @@ import type { Role } from '../src/auth/roles.js';
 import type { TokenVerifier, UserResolver } from '../src/auth/types.js';
 import { loadConfig } from '../src/config.js';
 import { createPrisma } from '../src/db.js';
+import type { MonnifyClient } from '../src/payments/monnify.js';
+import { FakeMonnify } from './fakes/monnify.js';
 
 const databaseUrl = process.env.DATABASE_URL ?? '';
 if (!new URL(databaseUrl).pathname.endsWith('_test')) {
@@ -50,14 +52,21 @@ interface TestAppOptions {
   /** Use the fake in-memory resolver with these roles. Omit to use the real DB resolver. */
   roles?: Record<string, Role>;
   verifyToken?: TokenVerifier;
+  /** Fake Monnify (default: a fresh FakeMonnify). Pass your own to control what it reports. */
+  monnify?: MonnifyClient;
 }
 
-export function buildTestApp({ roles, verifyToken = fakeVerifyToken }: TestAppOptions = {}) {
+export function buildTestApp({
+  roles,
+  verifyToken = fakeVerifyToken,
+  monnify = new FakeMonnify(),
+}: TestAppOptions = {}) {
   return buildApp({
     config: testConfig,
     prisma,
     verifyToken,
     resolveUser: roles ? fakeResolveUser(roles) : undefined,
+    monnify,
   });
 }
 

@@ -62,6 +62,12 @@ enum PaymentEventType {
   PROVIDER_SUCCEEDED // card provider webhook/verification
   PROVIDER_FAILED
   REFUNDED
+  LATE_PAYMENT // money arrived after the order was cancelled/expired: a manager must act (refund)
+  AMOUNT_MISMATCH // provider reported a different amount/currency than the order total
+  WEBHOOK_REJECTED // webhook with a bad signature or from a non-allowed IP (no payment attached)
+  REVIEWED // manager looked at a "needs review" payment and noted what was done
+  REFUND_REQUESTED // manager asked Monnify to refund a card payment
+  REFUND_FAILED
 }
 
 enum CateringStatus {
@@ -91,6 +97,8 @@ model User {
   riderOrders       Order[]              @relation("RiderOrders")
   statusChanges     OrderStatusHistory[]
   confirmedPayments Payment[]            @relation("PaymentConfirmedBy")
+  reviewedPayments  Payment[]            @relation("PaymentReviewedBy")
+  settingsUpdated   BusinessSetting[]
   paymentEvents     PaymentEvent[]
   cateringRequests  CateringRequest[]
   addresses         Address[]
@@ -224,6 +232,9 @@ model Order {
   riderId          String?
   /// Client-generated key: the same key from the same customer returns the original order
   idempotencyKey   String?
+  /// Unpaid orders are cancelled after this time. Set when placed (card window) and moved
+  /// later for bank transfers or while a Monnify checkout link is still valid.
+  paymentDueAt     DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -237,6 +248,7 @@ model Order {
   @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
   @@index([status, createdAt])
+  @@index([status, paymentDueAt])
   @@index([riderId])
 }
 
@@ -280,34 +292,56 @@ model OrderStatusHistory {
 // ───────────────────────────── Payments ─────────────────────────────
 
 model Payment {
-  id            String          @id @default(cuid())
-  orderId       String
-  method        PaymentMethod
-  provider      PaymentProvider
-  amountKobo    Int
-  status        PaymentStatus   @default(PENDING)
-  /// Monnify transaction reference for card payments
-  providerRef   String?         @unique
+  id               String          @id @default(cuid())
+  orderId          String
+  method           PaymentMethod
+  provider         PaymentProvider
+  amountKobo       Int
+  status           PaymentStatus   @default(PENDING)
+  /// OUR reference sent to Monnify (unique per attempt); webhooks and status checks match on it
+  paymentReference String?         @unique
+  /// Monnify's transactionReference for card payments
+  providerRef      String?         @unique
+  /// Monnify hosted checkout page for this attempt (reused while still valid)
+  checkoutUrl      String?
+  /// When this attempt stops being payable (Monnify checkout link / transfer window)
+  expiresAt        DateTime?
+  /// Background check (reconciler) bookkeeping: last time we asked Monnify, how many times the
+  /// reconciler has checked, and when it should check next (backs off each time)
+  lastCheckedAt    DateTime?
+  checkCount       Int             @default(0)
+  nextCheckAt      DateTime?
+  /// Why the payment failed, in plain words (never card data)
+  failureReason    String?
+  /// Something is off (late payment, wrong amount): a manager must look at it
+  needsReview      Boolean         @default(false)
+  reviewNote       String?
+  reviewedById     String?
+  reviewedAt       DateTime?
   /// Moniepoint POS receipt reference for bank transfers. UNIQUE: each receipt can confirm
   /// only one payment. (Postgres allows many NULLs under a unique index.)
-  posReceiptRef String?         @unique
-  confirmedById String?
-  confirmedAt   DateTime?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  posReceiptRef    String?         @unique
+  confirmedById    String?
+  confirmedAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
   order       Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
   confirmedBy User?          @relation("PaymentConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict)
+  reviewedBy  User?          @relation("PaymentReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
   events      PaymentEvent[]
 
   @@index([orderId])
   @@index([status, createdAt])
+  @@index([needsReview, createdAt])
 }
 
 /// Append-only audit log: every confirmation (and rejection/provider update) is recorded here.
+/// paymentId is empty for WEBHOOK_REJECTED (an untrusted webhook can't name a payment) and for a
+/// REJECTED confirmation on an order with no transfer to confirm.
 model PaymentEvent {
   id            String           @id @default(cuid())
-  paymentId     String
+  paymentId     String?
   type          PaymentEventType
   actorId       String?
   /// Values as entered by the manager / reported by the provider at the time of the event
@@ -316,10 +350,36 @@ model PaymentEvent {
   note          String?
   createdAt     DateTime         @default(now())
 
-  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  actor   User?   @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  actor   User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([paymentId, createdAt])
+  @@index([type, createdAt])
+}
+
+/// Webhook events already handled, so Monnify's retries and duplicates are processed once.
+model ProcessedWebhook {
+  id               String   @id @default(cuid())
+  /// e.g. "SUCCESSFUL_TRANSACTION:<transactionReference>"
+  eventKey         String   @unique
+  eventType        String
+  paymentReference String?
+  receivedAt       DateTime @default(now())
+
+  @@index([receivedAt])
+}
+
+// ───────────────────────────── Settings ─────────────────────────────
+
+/// Manager-editable settings, e.g. the POS bank account customers transfer to
+/// (keys: pos.bankName, pos.accountName, pos.accountNumber). Never hard-coded.
+model BusinessSetting {
+  key         String   @id
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 // ───────────────────────────── Catering ─────────────────────────────

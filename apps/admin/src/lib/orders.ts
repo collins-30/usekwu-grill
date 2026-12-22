@@ -12,7 +12,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 };
 export const ORDER_STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
 
-export function orderStatusTone(status: OrderStatus): 'green' | 'stone' | 'amber' {
+export function orderStatusTone(status: OrderStatus): 'green' | 'stone' | 'amber' | 'red' {
   if (status === 'PENDING_PAYMENT') return 'amber';
   return status === 'CANCELLED' ? 'stone' : 'green';
 }

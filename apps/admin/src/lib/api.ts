@@ -28,7 +28,7 @@ export function describeError(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong';
 }
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /** Calls the Usekwu API with the signed-in user's Firebase ID token. */
 export async function apiFetch<T>(

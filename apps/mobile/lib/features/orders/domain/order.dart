@@ -1,3 +1,5 @@
+import '../../payments/domain/payment.dart';
+
 /// Customer-facing labels for order statuses.
 String orderStatusLabel(String status) => switch (status) {
   'PENDING_PAYMENT' => 'Awaiting payment',
@@ -67,6 +69,8 @@ class Order {
     required this.totalKobo,
     required this.createdAt,
     required this.items,
+    this.paymentState = PaymentState.unpaid,
+    this.paymentMethod,
   });
 
   final String id;
@@ -84,6 +88,14 @@ class Order {
   final int totalKobo;
   final DateTime createdAt;
   final List<OrderLine> items;
+
+  /// What to show about the payment (decided by the server).
+  final PaymentState paymentState;
+
+  /// `CARD` or `TRANSFER` for the latest payment attempt, if any.
+  final String? paymentMethod;
+
+  String get paymentLabel => paymentStateLabel(paymentState, paymentMethod);
 
   String get statusLabel => orderStatusLabel(status);
   int get itemCount => items.fold<int>(0, (sum, line) => sum + line.quantity);
@@ -104,5 +116,7 @@ class Order {
     items: (json['items'] as List<dynamic>)
         .map((i) => OrderLine.fromJson(i as Map<String, dynamic>))
         .toList(growable: false),
+    paymentState: PaymentState.parse(json['paymentState'] as String?),
+    paymentMethod: json['paymentMethod'] as String?,
   );
 }
