@@ -20,6 +20,16 @@ val hasReleaseKey = keyPropertiesFile.exists()
 val keyProperties = Properties().apply {
     if (hasReleaseKey) keyPropertiesFile.reader(Charsets.UTF_8).use { load(it) }
 }
+if (hasReleaseKey) {
+    val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { keyProperties.getProperty(it).isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        throw GradleException(
+            "$keyPropertiesFile is missing ${missing.joinToString()}. " +
+                "Is it saved? See README.md (Android > Signing key).",
+        )
+    }
+}
 
 android {
     namespace = "com.usekwugrill.usekwu_grill"

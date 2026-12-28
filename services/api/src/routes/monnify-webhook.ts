@@ -143,7 +143,7 @@ export const monnifyWebhookRoutes: FastifyPluginAsync<MonnifyWebhookOptions> = a
         eventKey,
         eventType,
       });
-      log.info({ outcome }, 'Monnify webhook handled');
+      log.info({ outcome, ip: request.ip }, 'Monnify webhook handled');
       return ack(outcome);
     }
 

@@ -212,12 +212,14 @@ Monnify must reach your PC over the internet, so use a temporary tunnel:
 
 ## Test builds
 
-Three parts: the API online (Railway), a signed Android build, and iOS through TestFlight. Use one API address
-in all of them, written below as `https://YOUR-API.up.railway.app`.
+Three parts: the API, database and admin dashboard online (Railway), a signed Android build, and iOS through
+TestFlight. Use one API address in all of them, written below as `https://YOUR-API.up.railway.app` (and the
+dashboard as `https://YOUR-ADMIN.up.railway.app`).
 
-### API and database on Railway
+### API, database and admin on Railway
 
-Uploads the code from this folder with the Railway CLI; no GitHub connection is needed.
+Uploads the code from this folder with the Railway CLI; no GitHub connection is needed. Run every `railway` command
+from the **repo root**, because both Dockerfiles build from there.
 
 ```powershell
 npm i -g @railway/cli
@@ -225,52 +227,104 @@ railway login
 railway init                       # create the project
 railway add --database postgres
 railway add                        # choose "Empty Service" and name it: api
+railway add                        # choose "Empty Service" again and name it: admin
 ```
 
-In the Railway dashboard, open the **api** service and add these variables:
+Type the secret values into the Railway dashboard yourself. Never paste them into chat or commit them.
 
-| Variable                  | Value                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------- |
-| `RAILWAY_DOCKERFILE_PATH` | `services/api/Dockerfile`                                                                   |
-| `DATABASE_URL`            | `${{Postgres.DATABASE_URL}}` (must match the database service's name)                       |
-| `NODE_ENV`                | `production`                                                                                |
-| `CORS_ORIGINS`            | `http://localhost:3001` (add the admin's own address when it is hosted, separated by comma) |
-| `FIREBASE_PROJECT_ID`     | `usekwugrill-5cb9d`                                                                         |
-| `FIREBASE_CLIENT_EMAIL`   | `client_email` from a Firebase service-account key                                          |
-| `FIREBASE_PRIVATE_KEY`    | `private_key` from the same key, including the BEGIN and END lines                          |
+**1. The api service.** Open it in the dashboard and add these variables:
 
-`PORT` is set by Railway. In the service settings, set the health check path to `/health`.
+| Variable                         | Value                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| `RAILWAY_DOCKERFILE_PATH`        | `services/api/Dockerfile`                                                            |
+| `DATABASE_URL`                   | `${{Postgres.DATABASE_URL}}` (must match the database service's name)                |
+| `NODE_ENV`                       | `production`                                                                         |
+| `TRUST_PROXY_HOPS`               | `1` (Railway's proxy sits in front of the API)                                       |
+| `PUBLIC_API_URL`                 | `https://YOUR-API.up.railway.app` (from step 2)                                      |
+| `CORS_ORIGINS`                   | `https://YOUR-ADMIN.up.railway.app` (add `,http://localhost:3001` to use it locally) |
+| `FIREBASE_PROJECT_ID`            | `usekwugrill-5cb9d`                                                                  |
+| `FIREBASE_CLIENT_EMAIL`          | `client_email` from a Firebase service-account key                                   |
+| `FIREBASE_PRIVATE_KEY`           | `private_key` from the same key, including the BEGIN and END lines                   |
+| `MONNIFY_BASE_URL`               | `https://sandbox.monnify.com` (live: `https://api.monnify.com`)                      |
+| `MONNIFY_API_KEY`                | Monnify dashboard > Developers                                                       |
+| `MONNIFY_SECRET_KEY`             | Monnify dashboard > Developers                                                       |
+| `MONNIFY_CONTRACT_CODE`          | Monnify dashboard > Developers                                                       |
+| `MONNIFY_WEBHOOK_IPS`            | leave empty at first (see step 5)                                                    |
+| `PAYMENT_WINDOW_MINUTES`         | optional, default `30`                                                               |
+| `TRANSFER_WINDOW_MINUTES`        | optional, default `120`                                                              |
+| `PAYMENT_CHECK_INTERVAL_SECONDS` | optional, default `60`                                                               |
 
-**Create the tables, menu and first manager.** Railway databases are private, so switch on public access for this
-part: Postgres service > Settings > Networking. Then copy `DATABASE_PUBLIC_URL` from its Variables tab and open a
-**new** terminal:
+`PORT` is set by Railway. In the service **Settings**:
+
+- **Health check path**: `/health`
+- **Custom start command**: leave **empty** (the Dockerfile starts the server). Don't put `npm run db:deploy` here:
+  the container would run the migrations, exit, and fail the health check.
+- **Pre-deploy command**: `npm run db:deploy`. This runs `prisma migrate deploy` inside the new image before
+  each release, over Railway's private network. If a migration fails, the release stops and the old version keeps
+  running.
+
+**2. Give the API an address, then deploy it:**
+
+```powershell
+railway domain --service api
+```
+
+Put that address into `PUBLIC_API_URL` first: without it the API refuses to start in production, because Monnify
+needs it to send customers back after paying. Then:
+
+```powershell
+railway up --service api
+```
+
+Check that `https://YOUR-API.up.railway.app/health` shows `"status":"ok"`.
+
+**3. Menu and first manager (once).** The migrations already ran, but the seed and `set-role` run from your
+computer. Railway databases are private, so switch on public access for this part: Postgres service > Settings >
+Networking. Then copy `DATABASE_PUBLIC_URL` from its Variables tab and open a **new** terminal:
 
 ```powershell
 $env:DATABASE_URL = "<DATABASE_PUBLIC_URL>"
-npm run db:deploy -w services/api
 npm run db:seed -w services/api
 npm run set-role -s -w services/api owner@example.com MANAGER   # must have signed up in the app first
 ```
 
 Close that terminal afterwards, because every command in it works on the online database. Switch public access off
-again. Repeat `db:deploy` this way whenever there are new migrations, before deploying the code that needs them.
+again. Roles are stored in each database: a manager on your computer is only a customer online until you run
+`set-role` there.
 
-Deploy, and create the public address:
+**4. The admin service.** Add these variables. They are build settings baked into the dashboard's browser code, so
+change them only together with a redeploy:
+
+| Variable                           | Value                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `RAILWAY_DOCKERFILE_PATH`          | `apps/admin/Dockerfile`                                                |
+| `NEXT_PUBLIC_API_URL`              | `https://YOUR-API.up.railway.app`                                      |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`     | same values as `apps/admin/.env.local` (Firebase web config is public) |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | `usekwugrill-5cb9d.firebaseapp.com`                                    |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID`  | `usekwugrill-5cb9d`                                                    |
+| `NEXT_PUBLIC_FIREBASE_APP_ID`      | from `apps/admin/.env.local`                                           |
 
 ```powershell
-railway up --service api
-railway domain --service api
+railway domain --service admin
+railway up --service admin
 ```
 
-Check that `https://YOUR-API.up.railway.app/health` shows `"status":"ok"`. All delivery zones start inactive with a
-₦0 fee, so set the fees in the admin dashboard before anyone can order. To use the local dashboard with the online API:
+Then:
 
-```powershell
-$env:NEXT_PUBLIC_API_URL = "https://YOUR-API.up.railway.app"
-npm run dev:admin
-```
+- Put the admin address into the api's `CORS_ORIGINS`.
+- Firebase console > Authentication > Settings > **Authorized domains**: add `YOUR-ADMIN.up.railway.app`, or
+  sign-in on the dashboard fails.
+- Sign in as the manager. Set the delivery fees (all zones start inactive with a ₦0 fee) and the POS bank details
+  under **Settings**, or nobody can order or pay by transfer.
 
-Roles are stored in each database: a manager on your computer is only a customer online until you run `set-role` there.
+**5. Monnify webhook.** In the Monnify dashboard > **Developers > Webhook URLs**, set **Transaction completion** and
+**Refund completion** to `https://YOUR-API.up.railway.app/webhooks/monnify`. Pay one order by card and look for
+`Monnify webhook handled` in the api's logs (Railway > api > Logs). That line shows the `ip` the webhook came
+from. If it matches Monnify's published webhook IP (`35.242.133.146` at the time of writing), you can set
+`MONNIFY_WEBHOOK_IPS` to it. The signature is checked either way.
+
+**Updating.** Run `railway up --service api` or `railway up --service admin` again. New migrations run by
+themselves before the new API starts.
 
 ### Android
 
@@ -345,6 +399,8 @@ The Android checks for the API address do not run on iOS, so check the `--dart-d
 
 - Remove the test accounts (`test@usekwu.dev`, `kitchen@usekwu.dev`) from Firebase and use strong passwords.
 - Give the owner their own manager account.
+- Switch Monnify to live keys (`MONNIFY_BASE_URL=https://api.monnify.com`) from a clean computer, typed straight into
+  Railway, and set the live webhook URL in the Monnify dashboard.
 
 ## API endpoints
 
