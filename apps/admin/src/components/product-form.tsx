@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Select } from '@/components/select';
 import { Button, ErrorBox, Field, Input, Toggle, inputClass } from '@/components/ui';
 import { describeError } from '@/lib/api';
 import { koboToInput, parseNairaToKobo } from '@/lib/money';
@@ -218,18 +219,11 @@ export function ProductForm({
           <Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Category">
-          <select
-            required
-            className={inputClass}
+          <Select
             value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-          >
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={setCategoryId}
+            options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          />
         </Field>
         <div className="sm:col-span-2">
           <Field label="Description (optional)">

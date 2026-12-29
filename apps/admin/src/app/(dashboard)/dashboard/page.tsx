@@ -2,13 +2,18 @@
 
 import {
   ArrowRight,
+  Bike,
   CheckCircle2,
   Clock,
+  CreditCard,
   Landmark,
   MapPin,
+  Percent,
   Plus,
+  ReceiptText,
   RefreshCw,
   ShieldAlert,
+  XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -160,11 +165,15 @@ export default function DashboardPage() {
           </Reveal>
         </div>
 
+        <Reveal index={5}>
+          <TodayKpis state={today} />
+        </Reveal>
+
         <div className="grid gap-6 lg:grid-cols-2">
-          <Reveal index={5} className="h-full">
+          <Reveal index={6} className="h-full">
             <AwaitingList state={awaiting} />
           </Reveal>
-          <Reveal index={6} className="h-full">
+          <Reveal index={7} className="h-full">
             <LatestOrders state={today} />
           </Reveal>
         </div>
@@ -275,7 +284,125 @@ function StatCard({
   );
 }
 
-// ── 3. Awaiting payment ──
+// ── 3. Today at a glance ──
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function TodayKpis({ state }: { state: Loaded<Awaited<ReturnType<typeof loadToday>>> }) {
+  const t = state.data?.value;
+  const b = t?.breakdown;
+  return (
+    <GlassCard variant="strong" className="p-5">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-bold">Today at a glance</h2>
+        <p className="text-xs text-ink-muted">
+          Orders placed today · paid means the payment went through
+        </p>
+      </div>
+
+      <ErrorBox message={state.error} />
+      {!t && !state.error && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} className="h-24 w-full" />
+          ))}
+        </div>
+      )}
+      {t && !b && (
+        <p className="text-sm text-ink-muted">
+          More than {t.count} orders today, too many to work these out here. See Orders for the full
+          list.
+        </p>
+      )}
+      {t && b && t.paidKobo !== null && t.paidCount !== null && (
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Kpi
+            icon={ReceiptText}
+            label="Average paid order"
+            value={
+              t.paidCount > 0 ? (
+                <CountUp
+                  value={Math.round(t.paidKobo / t.paidCount)}
+                  format={(k) => formatNaira(Math.round(k))}
+                />
+              ) : (
+                '—'
+              )
+            }
+            hint={
+              t.paidCount > 0
+                ? `Across ${plural(t.paidCount, 'paid order', 'paid orders')}`
+                : 'No paid orders yet'
+            }
+          />
+          <Kpi
+            icon={Percent}
+            label="Paid"
+            value={t.count > 0 ? `${Math.round((t.paidCount / t.count) * 100)}%` : '—'}
+            hint={
+              t.count > 0
+                ? `${t.paidCount} of ${plural(t.count, 'order', 'orders')}`
+                : 'No orders yet'
+            }
+          />
+          <Kpi
+            icon={CreditCard}
+            label="Card (Monnify)"
+            value={<CountUp value={b.card.kobo} format={(k) => formatNaira(Math.round(k))} />}
+            hint={plural(b.card.count, 'paid order', 'paid orders')}
+          />
+          <Kpi
+            icon={Landmark}
+            label="Bank transfer"
+            value={<CountUp value={b.transfer.kobo} format={(k) => formatNaira(Math.round(k))} />}
+            hint={plural(b.transfer.count, 'paid order', 'paid orders')}
+          />
+          <Kpi
+            icon={Bike}
+            label="Delivery / pickup"
+            value={`${b.delivery} / ${b.pickup}`}
+            hint="Orders by how they get to the customer"
+          />
+          <Kpi
+            icon={XCircle}
+            label="Cancelled"
+            value={String(b.cancelled)}
+            hint={
+              t.count > 0
+                ? `Of ${plural(t.count, 'order', 'orders')} placed today`
+                : 'No orders yet'
+            }
+          />
+        </dl>
+      )}
+    </GlassCard>
+  );
+}
+
+function Kpi({
+  icon: Icon,
+  label,
+  value,
+  hint,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: ReactNode;
+  hint: string;
+}) {
+  return (
+    <div className="panel-tint flex min-w-0 flex-col gap-1 p-4">
+      <dt className="flex items-center gap-2 text-sm font-semibold text-ink-muted">
+        <Icon aria-hidden className="h-4 w-4 shrink-0 text-forest-700" />
+        <span className="truncate">{label}</span>
+      </dt>
+      <dd className="text-xl font-bold tracking-tight break-words sm:text-2xl">{value}</dd>
+      <dd className="text-xs text-ink-muted">{hint}</dd>
+    </div>
+  );
+}
+
+// ── 4. Awaiting payment ──
 
 function PaymentMethodTag({ order }: { order: OrderSummary }) {
   if (order.payment?.method === 'TRANSFER') {
@@ -372,7 +499,7 @@ function AwaitingList({ state }: { state: Loaded<Awaited<ReturnType<typeof loadS
   );
 }
 
-// ── 4. Latest orders ──
+// ── 5. Latest orders ──
 
 function LatestOrders({ state }: { state: Loaded<Awaited<ReturnType<typeof loadToday>>> }) {
   const latest = state.data?.value.latest;
@@ -430,7 +557,7 @@ function LatestOrders({ state }: { state: Loaded<Awaited<ReturnType<typeof loadT
   );
 }
 
-// ── 5. Quick actions ──
+// ── 6. Quick actions ──
 
 const ACTIONS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/products/new', label: 'Add product', icon: Plus },

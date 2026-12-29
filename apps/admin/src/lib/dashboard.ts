@@ -37,6 +37,38 @@ export interface TodaySummary {
   paidCount: number | null;
   /** The newest orders overall, for "Latest orders". */
   latest: OrderSummary[];
+  /** How today went, worked out from every order placed today (null when capped). */
+  breakdown: TodayBreakdown | null;
+}
+
+export interface MethodTotal {
+  count: number;
+  kobo: number;
+}
+
+export interface TodayBreakdown {
+  /** Paid orders by how they were paid (the latest payment SUCCEEDED). */
+  card: MethodTotal;
+  transfer: MethodTotal;
+  delivery: number;
+  pickup: number;
+  cancelled: number;
+}
+
+const total = (orders: OrderSummary[]): MethodTotal => ({
+  count: orders.length,
+  kobo: orders.reduce((sum, o) => sum + o.totalKobo, 0),
+});
+
+function breakdownOf(todays: OrderSummary[], paid: OrderSummary[]): TodayBreakdown {
+  const count = (keep: (o: OrderSummary) => boolean) => todays.filter(keep).length;
+  return {
+    card: total(paid.filter((o) => o.payment?.method === 'CARD')),
+    transfer: total(paid.filter((o) => o.payment?.method === 'TRANSFER')),
+    delivery: count((o) => o.fulfilment === 'DELIVERY'),
+    pickup: count((o) => o.fulfilment === 'PICKUP'),
+    cancelled: count((o) => o.status === 'CANCELLED'),
+  };
 }
 
 export async function loadToday(now = new Date()): Promise<TodaySummary> {
@@ -72,6 +104,7 @@ export async function loadToday(now = new Date()): Promise<TodaySummary> {
     paidKobo: capped ? null : paid.reduce((sum, o) => sum + o.totalKobo, 0),
     paidCount: capped ? null : paid.length,
     latest,
+    breakdown: capped ? null : breakdownOf(todays, paid),
   };
 }
 

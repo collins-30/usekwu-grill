@@ -3,6 +3,7 @@
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Select } from '@/components/select';
 import {
   Badge,
   Button,
@@ -15,7 +16,6 @@ import {
   PageIntro,
   Skeleton,
   Toggle,
-  inputClass,
 } from '@/components/ui';
 import { apiFetch, describeError } from '@/lib/api';
 import { formatNaira } from '@/lib/money';
@@ -83,20 +83,16 @@ export default function ProductsPage() {
         </PageIntro>
       )}
 
-      <div className="mb-4 max-w-xs">
-        <select
+      <div className="mb-4 sm:max-w-xs">
+        <Select
           aria-label="Filter by category"
-          className={inputClass}
           value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-        >
-          <option value="">All categories</option>
-          {categories.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          onChange={setCategoryId}
+          options={[
+            { value: '', label: 'All categories' },
+            ...(categories.data ?? []).map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
       </div>
 
       <ErrorBox message={products.error ?? categories.error ?? actionError} />
