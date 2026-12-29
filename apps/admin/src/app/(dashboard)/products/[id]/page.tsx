@@ -23,7 +23,7 @@ export default function EditProductPage() {
     <>
       <PageHeader title={data ? `Edit: ${data.product.name}` : 'Edit product'} />
       <ErrorBox message={error} />
-      {!data && !error && <Spinner />}
+      {!data && !error && <Spinner onDark />}
       {data && (
         <ProductForm
           // remount when a different product loads so the form state resets

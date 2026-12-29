@@ -4,12 +4,17 @@ import { useState } from 'react';
 import {
   Badge,
   Button,
+  ConfirmDialog,
+  EmptyState,
   ErrorBox,
   Field,
+  GlassCard,
   Input,
   PageHeader,
-  Spinner,
+  PageIntro,
+  Skeleton,
   Toggle,
+  WarningNote,
 } from '@/components/ui';
 import { apiFetch, describeError } from '@/lib/api';
 import { formatNaira, koboToInput, parseNairaToKobo } from '@/lib/money';
@@ -126,6 +131,7 @@ export default function ZonesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<DeliveryZone | null>(null);
 
   async function run(id: string, action: () => Promise<unknown>) {
     setBusyId(id);
@@ -141,8 +147,9 @@ export default function ZonesPage() {
   }
 
   function remove(zone: DeliveryZone) {
-    if (!window.confirm(`Delete the zone "${zone.name}"?`)) return;
-    void run(zone.id, () => apiFetch(`/admin/delivery-zones/${zone.id}`, 'DELETE'));
+    void run(zone.id, () => apiFetch(`/admin/delivery-zones/${zone.id}`, 'DELETE')).finally(() =>
+      setDeleting(null),
+    );
   }
 
   const freeActive = data?.filter((z) => z.isActive && z.feeKobo === 0) ?? [];
@@ -151,13 +158,13 @@ export default function ZonesPage() {
   return (
     <>
       <PageHeader title="Delivery zones" />
-      <p className="-mt-4 mb-6 text-sm text-stone-600">
+      <PageIntro>
         Port Harcourt areas customers can choose at checkout. Only <strong>active</strong> zones are
         offered, and each charges its own delivery fee.
-      </p>
+      </PageIntro>
 
-      <section className="mb-8 rounded-xl border border-stone-200 bg-white p-5">
-        <h2 className="mb-3 font-medium">Add a zone</h2>
+      <GlassCard variant="strong" className="mb-8 p-5">
+        <h2 className="mb-3 text-base font-bold">Add a zone</h2>
         <ZoneForm
           initial={emptyDraft}
           submitLabel="Add zone"
@@ -166,43 +173,49 @@ export default function ZonesPage() {
             reload();
           }}
         />
-        <p className="mt-2 text-xs text-stone-500">
+        <p className="mt-2 text-xs text-ink-muted">
           New zones start active. Switch a zone off to stop offering it.
         </p>
-      </section>
+      </GlassCard>
 
       {freeActive.length > 0 && (
-        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <WarningNote className="mb-4">
           {freeActive.length === 1 ? '1 active zone has' : `${freeActive.length} active zones have`}{' '}
           a ₦0 delivery fee, so customers there pay nothing for delivery. Set a fee or switch the
           zone off.
-        </div>
+        </WarningNote>
       )}
 
       <ErrorBox message={error ?? actionError} />
-      {loading && !data && <Spinner />}
+      {loading && !data && (
+        <GlassCard variant="strong" className="space-y-3 p-5">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </GlassCard>
+      )}
 
       {data && data.length === 0 && (
-        <p className="text-sm text-stone-500">No delivery zones yet. Add your first one above.</p>
+        <EmptyState>No delivery zones yet. Add your first one above.</EmptyState>
       )}
 
       {data && data.length > 0 && (
         <>
-          <p className="mb-2 text-sm text-stone-500">
+          <p className="on-green mb-2 text-sm text-cream/90">
             {activeCount} of {data.length} zones active
           </p>
-          <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
+          <GlassCard variant="strong" className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-stone-50 text-left text-stone-600">
+              <thead className="border-b border-forest-900/10 text-left text-ink-muted">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Area</th>
-                  <th className="px-4 py-2 font-medium">Fee</th>
-                  <th className="px-4 py-2 font-medium">Order</th>
-                  <th className="px-4 py-2 font-medium">Active</th>
-                  <th className="px-4 py-2" />
+                  <th className="px-4 py-3 font-semibold">Area</th>
+                  <th className="px-4 py-3 font-semibold">Fee</th>
+                  <th className="px-4 py-3 font-semibold">Order</th>
+                  <th className="px-4 py-3 font-semibold">Active</th>
+                  <th className="px-4 py-3" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-200">
+              <tbody className="divide-y divide-forest-900/10">
                 {data.map((zone) =>
                   editingId === zone.id ? (
                     <tr key={zone.id}>
@@ -228,16 +241,19 @@ export default function ZonesPage() {
                       </td>
                     </tr>
                   ) : (
-                    <tr key={zone.id} className={zone.isActive ? '' : 'text-stone-500'}>
+                    <tr
+                      key={zone.id}
+                      className={zone.isActive ? '' : 'bg-forest-900/[0.03] text-ink-muted'}
+                    >
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{zone.name}</span>
+                          <span className="font-semibold">{zone.name}</span>
                           {zone.isActive && zone.feeKobo === 0 && (
                             <Badge tone="amber">₦0 fee</Badge>
                           )}
                           {!zone.isActive && <Badge tone="stone">Inactive</Badge>}
                         </div>
-                        {inUse(zone) && <p className="text-xs text-stone-500">{usage(zone)}</p>}
+                        {inUse(zone) && <p className="text-xs text-ink-muted">{usage(zone)}</p>}
                       </td>
                       <td className="px-4 py-3 tabular-nums">{formatNaira(zone.feeKobo)}</td>
                       <td className="px-4 py-3 tabular-nums">{zone.sortOrder}</td>
@@ -264,7 +280,7 @@ export default function ZonesPage() {
                             title={
                               inUse(zone) ? 'In use: deactivate it instead' : 'Delete this zone'
                             }
-                            onClick={() => remove(zone)}
+                            onClick={() => setDeleting(zone)}
                           >
                             Delete
                           </Button>
@@ -275,8 +291,20 @@ export default function ZonesPage() {
                 )}
               </tbody>
             </table>
-          </div>
+          </GlassCard>
         </>
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete the zone "${deleting.name}"?`}
+          confirmLabel="Delete"
+          busy={busyId === deleting.id}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => remove(deleting)}
+        >
+          {null}
+        </ConfirmDialog>
       )}
     </>
   );

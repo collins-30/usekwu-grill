@@ -4,11 +4,14 @@ import { useState } from 'react';
 import {
   Badge,
   Button,
+  ConfirmDialog,
+  EmptyState,
   ErrorBox,
   Field,
+  GlassCard,
   Input,
   PageHeader,
-  Spinner,
+  Skeleton,
   Toggle,
 } from '@/components/ui';
 import { apiFetch, describeError } from '@/lib/api';
@@ -109,6 +112,7 @@ export default function CategoriesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Category | null>(null);
 
   async function run(id: string, action: () => Promise<unknown>) {
     setBusyId(id);
@@ -124,16 +128,17 @@ export default function CategoriesPage() {
   }
 
   function remove(category: Category) {
-    if (!window.confirm(`Delete the category "${category.name}"?`)) return;
-    void run(category.id, () => apiFetch(`/admin/categories/${category.id}`, 'DELETE'));
+    void run(category.id, () => apiFetch(`/admin/categories/${category.id}`, 'DELETE')).finally(
+      () => setDeleting(null),
+    );
   }
 
   return (
     <>
       <PageHeader title="Categories" />
 
-      <section className="mb-8 rounded-xl border border-stone-200 bg-white p-5">
-        <h2 className="mb-3 font-medium">Add a category</h2>
+      <GlassCard variant="strong" className="mb-8 p-5">
+        <h2 className="mb-3 text-base font-bold">Add a category</h2>
         <CategoryForm
           initial={emptyDraft}
           submitLabel="Add category"
@@ -142,79 +147,99 @@ export default function CategoriesPage() {
             reload();
           }}
         />
-      </section>
+      </GlassCard>
 
       <ErrorBox message={error ?? actionError} />
-      {loading && !data && <Spinner />}
+      {loading && !data && (
+        <GlassCard variant="strong" className="space-y-3 p-5">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </GlassCard>
+      )}
 
       {data && data.length === 0 && (
-        <p className="text-sm text-stone-500">No categories yet. Add your first one above.</p>
+        <EmptyState>No categories yet. Add your first one above.</EmptyState>
       )}
 
       {data && data.length > 0 && (
-        <ul className="divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white">
-          {data.map((category) => (
-            <li key={category.id} className="p-4">
-              {editingId === category.id ? (
-                <CategoryForm
-                  initial={{
-                    name: category.name,
-                    description: category.description ?? '',
-                    sortOrder: String(category.sortOrder),
-                  }}
-                  submitLabel="Save"
-                  onCancel={() => setEditingId(null)}
-                  onSubmit={async (draft) => {
-                    await apiFetch(`/admin/categories/${category.id}`, 'PATCH', toPayload(draft));
-                    setEditingId(null);
-                    reload();
-                  }}
-                />
-              ) : (
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{category.name}</span>
-                      <Badge tone={category.isAvailable ? 'green' : 'stone'}>
-                        {category.isAvailable ? 'Visible' : 'Hidden'}
-                      </Badge>
-                    </div>
-                    <p className="text-sm text-stone-500">
-                      {category.productCount} product{category.productCount === 1 ? '' : 's'} ·
-                      order {category.sortOrder}
-                      {category.description ? ` · ${category.description}` : ''}
-                    </p>
-                  </div>
-                  <Toggle
-                    label={category.isAvailable ? 'Hide category' : 'Show category'}
-                    checked={category.isAvailable}
-                    disabled={busyId === category.id}
-                    onChange={(isAvailable) =>
-                      void run(category.id, () =>
-                        apiFetch(`/admin/categories/${category.id}`, 'PATCH', { isAvailable }),
-                      )
-                    }
+        <GlassCard variant="strong" className="overflow-hidden">
+          <ul className="divide-y divide-forest-900/10">
+            {data.map((category) => (
+              <li key={category.id} className="p-4">
+                {editingId === category.id ? (
+                  <CategoryForm
+                    initial={{
+                      name: category.name,
+                      description: category.description ?? '',
+                      sortOrder: String(category.sortOrder),
+                    }}
+                    submitLabel="Save"
+                    onCancel={() => setEditingId(null)}
+                    onSubmit={async (draft) => {
+                      await apiFetch(`/admin/categories/${category.id}`, 'PATCH', toPayload(draft));
+                      setEditingId(null);
+                      reload();
+                    }}
                   />
-                  <Button variant="secondary" onClick={() => setEditingId(category.id)}>
-                    Edit
-                  </Button>
-                  <Button
-                    variant="danger"
-                    disabled={busyId === category.id || category.productCount > 0}
-                    title={
-                      category.productCount > 0
-                        ? 'Move or delete its products first'
-                        : 'Delete this category'
-                    }
-                    onClick={() => remove(category)}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold">{category.name}</span>
+                        <Badge tone={category.isAvailable ? 'green' : 'stone'}>
+                          {category.isAvailable ? 'Visible' : 'Hidden'}
+                        </Badge>
+                      </div>
+                      <p className="text-sm text-ink-muted">
+                        {category.productCount} product{category.productCount === 1 ? '' : 's'} ·
+                        order {category.sortOrder}
+                        {category.description ? ` · ${category.description}` : ''}
+                      </p>
+                    </div>
+                    <Toggle
+                      label={category.isAvailable ? 'Hide category' : 'Show category'}
+                      checked={category.isAvailable}
+                      disabled={busyId === category.id}
+                      onChange={(isAvailable) =>
+                        void run(category.id, () =>
+                          apiFetch(`/admin/categories/${category.id}`, 'PATCH', { isAvailable }),
+                        )
+                      }
+                    />
+                    <Button variant="secondary" onClick={() => setEditingId(category.id)}>
+                      Edit
+                    </Button>
+                    <Button
+                      variant="danger"
+                      disabled={busyId === category.id || category.productCount > 0}
+                      title={
+                        category.productCount > 0
+                          ? 'Move or delete its products first'
+                          : 'Delete this category'
+                      }
+                      onClick={() => setDeleting(category)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </GlassCard>
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete the category "${deleting.name}"?`}
+          confirmLabel="Delete"
+          busy={busyId === deleting.id}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => remove(deleting)}
+        >
+          {null}
+        </ConfirmDialog>
       )}
     </>
   );

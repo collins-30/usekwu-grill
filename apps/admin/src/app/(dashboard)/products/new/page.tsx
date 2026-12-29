@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ProductForm } from '@/components/product-form';
-import { ErrorBox, PageHeader, Spinner } from '@/components/ui';
+import { ErrorBox, PageHeader, PageIntro, Spinner } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import type { Category } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
@@ -18,15 +18,15 @@ export default function NewProductPage() {
     <>
       <PageHeader title="New product" />
       <ErrorBox message={error} />
-      {!categories && !error && <Spinner />}
+      {!categories && !error && <Spinner onDark />}
       {categories?.length === 0 && (
-        <p className="text-sm text-stone-600">
+        <PageIntro>
           Create a{' '}
-          <Link href="/categories" className="text-brand-600 underline">
+          <Link href="/categories" className="font-semibold text-cream underline">
             category
           </Link>{' '}
           first.
-        </p>
+        </PageIntro>
       )}
       {categories && categories.length > 0 && (
         <ProductForm

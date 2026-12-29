@@ -74,9 +74,9 @@ function OptionsEditor({
   };
 
   return (
-    <fieldset className="space-y-3 rounded-xl border border-stone-200 bg-white p-5">
-      <legend className="px-1 font-medium">{title}</legend>
-      <p className="text-sm text-stone-500">{hint}</p>
+    <fieldset className="glass-card glass-card--strong space-y-3 p-5">
+      <legend className="float-left mb-1 w-full text-base font-bold">{title}</legend>
+      <p className="clear-both text-sm text-ink-muted">{hint}</p>
       {rows.length === 0 && <p className="text-sm text-stone-400">None.</p>}
       {rows.map((row, index) => (
         <div key={row.key} className="flex flex-wrap items-center gap-2">
@@ -213,7 +213,7 @@ export function ProductForm({
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <section className="grid gap-4 rounded-xl border border-stone-200 bg-white p-5 sm:grid-cols-2">
+      <section className="glass-card glass-card--strong grid gap-4 p-5 sm:grid-cols-2">
         <Field label="Name">
           <Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
@@ -279,14 +279,16 @@ export function ProductForm({
         minRows={0}
       />
 
-      <ErrorBox message={error} />
-      <div className="flex gap-2">
-        <Button type="submit" disabled={saving}>
-          {saving ? 'Saving…' : submitLabel}
-        </Button>
-        <Button variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
+      <div className="glass-card glass-card--strong space-y-3 p-4">
+        <ErrorBox message={error} />
+        <div className="flex gap-2">
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : submitLabel}
+          </Button>
+          <Button variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
       </div>
     </form>
   );

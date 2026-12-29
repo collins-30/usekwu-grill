@@ -1,13 +1,225 @@
 @import 'tailwindcss';
 
+/*
+ * Usekwu Grill design tokens.
+ * Ember, success, warning and danger are fills and dots: text on them is dark. For coloured
+ * text use the *-ink shades, which meet WCAG AA on the light glass cards.
+ */
 @theme {
-  --color-brand-50: #fff7ed;
-  --color-brand-100: #ffedd5;
-  --color-brand-500: #ea580c;
-  --color-brand-600: #c2410c;
-  --color-brand-700: #9a3412;
+  --color-forest-900: #14302b; /* deep green */
+  --color-forest-700: #1f4a3d; /* mid green */
+  --color-forest-500: #2e6b4f; /* light green */
+  --color-cream: #f8f0c8;
+  --color-cream-50: #fdfaec;
+
+  --color-ink: #10231f; /* main text */
+  --color-ink-muted: #3f534d; /* secondary text */
+
+  --color-ember: #e07a3f;
+  --color-ember-ink: #9a4a1c;
+  --color-success: #3fae7a;
+  --color-success-ink: #1d6a45;
+  --color-warning: #e8b04b;
+  --color-warning-ink: #7a5512;
+  --color-danger: #d9534f;
+  --color-danger-ink: #a12f2b;
+
+  /* Neutral greys tinted green, dark enough that stone-500/600 text passes AA on glass */
+  --color-stone-50: #f6f8f6;
+  --color-stone-100: #edf1ee;
+  --color-stone-200: #dce3df;
+  --color-stone-300: #c3cdc8;
+  --color-stone-400: #5f716b;
+  --color-stone-500: #4a5e57;
+  --color-stone-600: #3f534d;
+  --color-stone-700: #2d403a;
+  --color-stone-800: #1e302b;
+  --color-stone-900: #10231f;
+
+  --radius-glass: 24px;
+}
+
+/* next/font sets --font-jakarta on <html>; inline so the variable is read where it is used */
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+ * Optional background photo: put an ALREADY blurred, small (< 100 KB) image at public/bg.webp,
+ * then set --app-photo: url('/bg.webp') and --app-tint-opacity: 0.85 below. Without a photo the
+ * gradient is fully opaque and looks finished on its own.
+ */
+:root {
+  --app-photo: none;
+  --app-tint-opacity: 1;
+  color-scheme: light;
+}
+
+html {
+  background-color: var(--color-forest-900); /* shows during overscroll */
 }
 
 body {
-  @apply bg-stone-50 text-stone-900 antialiased;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fixed background layers: a photo (optional) under the gradient and soft glows. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+body::before {
+  background: var(--color-forest-900) var(--app-photo) center / cover no-repeat;
+}
+body::after {
+  opacity: var(--app-tint-opacity);
+  background:
+    radial-gradient(ellipse 45% 35% at 12% 8%, rgb(46 107 79 / 0.55), transparent 70%),
+    radial-gradient(ellipse 35% 30% at 88% 14%, rgb(224 122 63 / 0.16), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 78% 96%, rgb(248 240 200 / 0.55), transparent 70%),
+    linear-gradient(
+      165deg,
+      #14302b 0%,
+      #1a3d34 30%,
+      #1f4a3d 52%,
+      #2e6b4f 74%,
+      #8fae8a 90%,
+      #f8f0c8 112%
+    );
+}
+
+/*
+ * Focus: a cream halo inside a deep-green ring, visible on light and dark surfaces alike.
+ * On green surfaces the colours swap.
+ */
+:focus-visible {
+  outline: 3px solid var(--color-forest-900);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-cream);
+}
+:is(.glass-card--green, .on-green) :focus-visible {
+  outline-color: var(--color-cream);
+  box-shadow: 0 0 0 2px var(--color-forest-900);
+}
+
+@layer components {
+  .glass-card {
+    position: relative;
+    border-radius: var(--radius-glass);
+    background: rgb(255 255 255 / 0.82);
+    border: 1px solid rgb(255 255 255 / 0.5);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.65),
+      0 8px 32px rgb(20 48 43 / 0.18);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    color: var(--color-ink);
+  }
+  .glass-card--strong {
+    background: rgb(255 255 255 / 0.92);
+  }
+  .glass-card--green {
+    background: linear-gradient(135deg, rgb(20 48 43 / 0.97), rgb(46 107 79 / 0.96));
+    border-color: rgb(248 240 200 / 0.14);
+    box-shadow:
+      inset 0 1px 0 rgb(248 240 200 / 0.12),
+      0 8px 32px rgb(20 48 43 / 0.3);
+    color: var(--color-cream);
+  }
+
+  /* Inner panel inside a glass card: a plain tint, never glass inside glass. */
+  .panel-tint {
+    border-radius: 16px;
+    background: rgb(20 48 43 / 0.04);
+    border: 1px solid rgb(20 48 43 / 0.08);
+  }
+  .glass-card--green .panel-tint {
+    background: rgb(248 240 200 / 0.08);
+    border-color: rgb(248 240 200 / 0.14);
+  }
+
+  /* Page title: cream on the green background, ink when it sits on a light card. */
+  .page-title {
+    color: var(--color-cream);
+  }
+  :is(.glass-card:not(.glass-card--green)) .page-title {
+    color: var(--color-ink);
+  }
+
+  .skeleton {
+    border-radius: 12px;
+    background: linear-gradient(
+      100deg,
+      rgb(20 48 43 / 0.07) 30%,
+      rgb(20 48 43 / 0.13) 50%,
+      rgb(20 48 43 / 0.07) 70%
+    );
+    background-size: 300% 100%;
+    animation: skeleton-shimmer 1.6s ease-in-out infinite;
+  }
+  .glass-card--green .skeleton {
+    background-color: rgb(248 240 200 / 0.14);
+    background-image: none;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Browsers without backdrop-filter get solid surfaces instead of see-through ones. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-card {
+    background: #f7f8f5;
+  }
+  .glass-card--strong {
+    background: #ffffff;
+  }
+  .glass-card--green {
+    background: linear-gradient(135deg, #14302b, #2e6b4f);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+/*
+ * Cards that are links lift 4px on hover and press to 0.98. Tables and forms never move.
+ * Hover only on devices that really hover (not touch), and nothing moves with reduced motion.
+ */
+.lift {
+  transition: transform 180ms ease;
+}
+@media (hover: hover) {
+  .lift:hover {
+    transform: translateY(-4px);
+  }
+}
+.lift:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lift,
+  .lift:hover,
+  .lift:active {
+    transform: none;
+    transition: none;
+  }
 }
