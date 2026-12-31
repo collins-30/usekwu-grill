@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/shimmer.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/phone.dart';
 import '../../../core/widgets/error_view.dart';
@@ -20,7 +23,7 @@ class ProfileScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: profile.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ShimmerList(count: 3),
         error: (error, _) => ErrorView(
           error: error,
           onRetry: () => ref.invalidate(profileProvider),
@@ -50,6 +53,32 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
   );
   var _saving = false;
 
+  // What the fields were last filled with from the server, to tell whether the
+  // customer has typed anything since.
+  late var _syncedName = _name.text;
+  late var _syncedPhone = _phone.text;
+
+  bool get _edited => _name.text != _syncedName || _phone.text != _syncedPhone;
+
+  void _fill(String? name, String? phone) {
+    _name.text = _syncedName = name ?? '';
+    _phone.text = _syncedPhone = _displayPhone(phone);
+  }
+
+  /// The profile can reload after the form is built (e.g. right after sign up,
+  /// when the name and phone are saved a moment later). Pick up the new values,
+  /// unless the customer has already started editing, so tapping Save never
+  /// clears them by accident.
+  @override
+  void didUpdateWidget(_ProfileForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.profile;
+    final changed =
+        next.name != oldWidget.profile.name ||
+        next.phone != oldWidget.profile.phone;
+    if (changed && !_edited) _fill(next.name, next.phone);
+  }
+
   /// Shows +2348031234567 as 08031234567, the way people write it locally.
   static String _displayPhone(String? e164) {
     if (e164 == null) return '';
@@ -72,8 +101,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
       final saved = await ref
           .read(profileProvider.notifier)
           .save(name: _name.text, phone: _phone.text);
-      _name.text = saved.name ?? '';
-      _phone.text = _displayPhone(saved.phone);
+      _fill(saved.name, saved.phone);
       messenger.showSnackBar(const SnackBar(content: Text('Profile saved')));
     } catch (error) {
       messenger.showSnackBar(
@@ -114,23 +142,39 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.screen),
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const CircleAvatar(child: Icon(Icons.person)),
-            title: Text(profile.email ?? 'No email'),
-            subtitle: profile.role == 'CUSTOMER'
-                ? null
-                : Text('Role: ${profile.role}'),
+          AppCard(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              leading: CircleAvatar(
+                radius: 24,
+                backgroundColor: AppColors.deepGreen,
+                foregroundColor: AppColors.cream,
+                child: (profile.name ?? '').trim().isEmpty
+                    ? const Icon(Icons.person)
+                    : Text(
+                        profile.name!.trim().characters.first.toUpperCase(),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: AppColors.cream,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+              ),
+              title: Text(profile.email ?? 'No email'),
+              subtitle: profile.role == 'CUSTOMER'
+                  ? null
+                  : Text('Role: ${profile.role}'),
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
           TextFormField(
             controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Name',
-              border: OutlineInputBorder(),
-            ),
+            decoration: const InputDecoration(labelText: 'Name'),
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             validator: (v) => (v ?? '').trim().length > 100
@@ -145,7 +189,6 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
               hintText: '0803 123 4567',
               helperText:
                   'Used by the kitchen and rider to reach you about orders',
-              border: OutlineInputBorder(),
             ),
             keyboardType: TextInputType.phone,
             textInputAction: TextInputAction.done,
@@ -162,14 +205,24 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
             child: _saving
                 ? const SizedBox.square(
                     dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Text('Save'),
           ),
           const SizedBox(height: 24),
-          Card(
+          AppCard(
             child: ListTile(
-              leading: const Icon(Icons.place_outlined),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
+              leading: const Icon(
+                Icons.place_outlined,
+                color: AppColors.lightGreen,
+              ),
               title: const Text('Delivery addresses'),
               subtitle: const Text(
                 'Home, office and other places we deliver to',

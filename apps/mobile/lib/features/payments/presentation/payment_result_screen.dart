@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_tokens.dart';
 import '../../home/home_tab.dart';
 import '../../orders/data/orders_repository.dart';
 import '../data/payments_repository.dart';
@@ -139,7 +140,17 @@ class _PaymentResultScreenState extends ConsumerState<PaymentResultScreen> {
               if (view.icon == null)
                 const Center(child: CircularProgressIndicator())
               else
-                Icon(view.icon, size: 72, color: theme.colorScheme.primary),
+                Center(
+                  child: Container(
+                    width: 96,
+                    height: 96,
+                    decoration: BoxDecoration(
+                      color: _tint(state),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(view.icon, size: 52, color: _iconColor(state)),
+                  ),
+                ),
               const SizedBox(height: 16),
               Text(
                 view.title,
@@ -203,3 +214,16 @@ class _View {
   final bool tryAgain;
   final bool checkAgain;
 }
+
+/// Calm colours for the result: green only when the server said paid.
+Color _tint(PaymentState? state) => switch (state) {
+  PaymentState.paid => AppColors.greenTint,
+  PaymentState.failed || PaymentState.unpaid => AppColors.dangerTint,
+  _ => AppColors.warningTint,
+};
+
+Color _iconColor(PaymentState? state) => switch (state) {
+  PaymentState.paid => AppColors.success,
+  PaymentState.failed || PaymentState.unpaid => AppColors.dangerText,
+  _ => AppColors.deepGreen,
+};

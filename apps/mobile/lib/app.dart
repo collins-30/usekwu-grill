@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/config/brand.dart';
+import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/auth_gate.dart';
-
-/// Brand orange, matching the admin dashboard.
-const _brand = Color(0xFFEA580C);
 
 class UsekwuApp extends StatelessWidget {
   const UsekwuApp({super.key});
@@ -11,14 +10,11 @@ class UsekwuApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Usekwu Grill',
+      title: Brand.name,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: _brand, useMaterial3: true),
-      darkTheme: ThemeData(
-        colorSchemeSeed: _brand,
-        brightness: Brightness.dark,
-        useMaterial3: true,
-      ),
+      // Light theme only, whatever the phone's dark mode setting.
+      theme: buildAppTheme(),
+      themeMode: ThemeMode.light,
       home: const AuthGate(),
     );
   }

@@ -52,7 +52,10 @@ String authErrorMessage(Object error) {
       return 'Too many attempts. Please wait a moment and try again.';
     case 'network-request-failed':
       return 'No internet connection. Check your connection and try again.';
+    case 'operation-not-allowed':
+      return 'Signing in with email is not available right now. Please try again later.';
+    // Anything else: Firebase's own wording can be technical, so never show it.
     default:
-      return error.message ?? 'Something went wrong. Please try again.';
+      return 'Something went wrong. Please try again.';
   }
 }

@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/shimmer.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/error_view.dart';
@@ -88,7 +91,7 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(_isEdit ? 'Edit address' : 'Add address')),
       body: zones.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ShimmerList(count: 4, leading: false),
         error: (error, _) => ErrorView(
           error: error,
           onRetry: () => ref.invalidate(deliveryZonesProvider),
@@ -112,7 +115,7 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
           return Form(
             key: _formKey,
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.screen),
               children: [
                 Wrap(
                   spacing: 8,
@@ -131,7 +134,6 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Label',
                     hintText: 'e.g. Home, Office',
-                    border: OutlineInputBorder(),
                   ),
                   textCapitalization: TextCapitalization.words,
                   onChanged: (_) => setState(() {}),
@@ -144,13 +146,13 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (oldZone != null && !oldZone.isActive) ...[
-                  Text(
-                    "We no longer deliver to ${oldZone.name}. Choose another area.",
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  NoticeCard(
+                    icon: Icons.warning_amber_rounded,
+                    child: Text(
+                      "We no longer deliver to ${oldZone.name}. Choose another area.",
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm + 4),
                 ],
                 DropdownButtonFormField<String>(
                   // Re-created when the zone list changes, so it never holds a stale id.
@@ -159,7 +161,6 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                   isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Area (Port Harcourt)',
-                    border: OutlineInputBorder(),
                   ),
                   items: [
                     for (final zone in zones)
@@ -180,7 +181,6 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Street and house number',
                     hintText: 'e.g. 12 Woji Road, Flat 3',
-                    border: OutlineInputBorder(),
                   ),
                   textCapitalization: TextCapitalization.sentences,
                   maxLines: 2,
@@ -202,7 +202,6 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                     labelText: 'Landmark (optional)',
                     hintText: 'e.g. Opposite the filling station',
                     helperText: 'Helps your rider find you',
-                    border: OutlineInputBorder(),
                   ),
                   textCapitalization: TextCapitalization.sentences,
                   validator: (v) => (v ?? '').trim().length > 200
@@ -210,12 +209,11 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                       : null,
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                  const SizedBox(height: AppSpacing.md),
+                  NoticeCard(
+                    icon: Icons.error_outline,
+                    tone: NoticeTone.danger,
+                    child: Text(_error!),
                   ),
                 ],
                 const SizedBox(height: 24),
@@ -227,7 +225,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
                   child: _saving
                       ? const SizedBox.square(
                           dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : Text(_isEdit ? 'Save address' : 'Add address'),
                 ),

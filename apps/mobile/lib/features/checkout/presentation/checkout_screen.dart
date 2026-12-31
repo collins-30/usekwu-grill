@@ -2,8 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/phone.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/pressable_scale.dart';
+import '../../../core/widgets/shimmer.dart';
+import '../../../core/widgets/empty_state.dart';
 import '../../addresses/application/addresses_controller.dart';
 import '../../addresses/domain/address.dart';
 import '../../addresses/presentation/address_form_screen.dart';
@@ -140,20 +145,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     if (cartIsEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Checkout')),
-        body: const Center(child: Text('Your cart is empty.')),
+        body: const EmptyState(
+          icon: Icons.shopping_bag_outlined,
+          title: 'Your cart is empty.',
+        ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Checkout')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.screen),
         children: [
           Text('Deliver to', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Card(
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
             child: ListTile(
-              leading: const Icon(Icons.place_outlined),
+              contentPadding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              leading: const _IconBadge(Icons.place_outlined),
               title: Text(state.address?.label ?? 'Choose a delivery address'),
               subtitle: state.address == null
                   ? const Text('Where should we deliver?')
@@ -168,18 +177,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               onTap: state.placing ? null : _chooseAddress,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
           _QuoteSection(
             quote: state.quote,
             onRetry: _controller.refreshQuote,
             onBackToCart: () => Navigator.of(context).pop(),
             onChangeAddress: _chooseAddress,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
           Text('Contact phone', style: theme.textTheme.titleMedium),
-          Card(
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
             child: ListTile(
-              leading: const Icon(Icons.phone_outlined),
+              contentPadding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              leading: const _IconBadge(Icons.phone_outlined),
               title: Text(
                 state.phone == null || state.phone!.isEmpty
                     ? 'Add a phone number for your rider'
@@ -194,12 +205,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               onTap: state.placing ? null : _editPhone,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
           TextField(
             decoration: const InputDecoration(
               labelText: 'Notes for the kitchen or rider (optional)',
               hintText: 'e.g. Extra pepper, call when you arrive',
-              border: OutlineInputBorder(),
+              prefixIcon: Icon(Icons.edit_note),
             ),
             maxLength: 500,
             maxLines: 2,
@@ -213,24 +224,41 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton(
-            onPressed: state.canPlaceOrder ? _placeOrder : null,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppColors.card,
+          boxShadow: AppShadows.card,
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              AppSpacing.sm + 4,
+              AppSpacing.screen,
+              AppSpacing.sm + 4,
             ),
-            child: state.placing
-                ? const SizedBox.square(
-                    dimension: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(
-                    state.currentQuote == null
-                        ? 'Place order'
-                        : 'Place order · ${formatNaira(state.currentQuote!.totalKobo)}',
-                  ),
+            child: PressableScale(
+              enabled: state.canPlaceOrder,
+              child: FilledButton(
+                onPressed: state.canPlaceOrder ? _placeOrder : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                child: state.placing
+                    ? const SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        state.currentQuote == null
+                            ? 'Place order'
+                            : 'Place order · ${formatNaira(state.currentQuote!.totalKobo)}',
+                      ),
+              ),
+            ),
           ),
         ),
       ),
@@ -263,9 +291,48 @@ class _QuoteSection extends StatelessWidget {
     }
     return quote.when(
       skipLoadingOnRefresh: false,
-      loading: () => const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
+      // Skeleton price lines (subtotal, delivery, total) while the server works out the
+      // real price.
+      loading: () => Semantics(
+        label: 'Working out your total',
+        child: const ExcludeSemantics(
+          child: Shimmer(
+            child: Column(
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      ShimmerBox(width: 110),
+                      Spacer(),
+                      ShimmerBox(width: 72),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      ShimmerBox(width: 110),
+                      Spacer(),
+                      ShimmerBox(width: 96),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      ShimmerBox(width: 110),
+                      Spacer(),
+                      ShimmerBox(width: 56),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
       error: (error, _) {
         final apiError = ApiException.from(error);
@@ -277,25 +344,30 @@ class _QuoteSection extends StatelessWidget {
           ),
           _ => ('Try again', onRetry),
         };
-        return Card(
-          color: theme.colorScheme.errorContainer,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  apiError.message,
-                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
+        return NoticeCard(
+          icon: Icons.error_outline,
+          tone: NoticeTone.danger,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                apiError.message,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: AppColors.dangerText,
                 ),
-                const SizedBox(height: 8),
-                FilledButton.tonal(onPressed: onPressed, child: Text(action)),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              FilledButton.tonal(onPressed: onPressed, child: Text(action)),
+            ],
           ),
         );
       },
-      data: (quote) => QuoteSummary(quote: quote),
+      data: (quote) => AppCard(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: QuoteSummary(quote: quote),
+        ),
+      ),
     );
   }
 }
@@ -312,6 +384,7 @@ class QuoteSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Your order', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.xs),
         for (final line in quote.lines)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -324,7 +397,7 @@ class QuoteSummary extends StatelessWidget {
                 : Text(line.addOnNames.map((n) => '+ $n').join(', ')),
             trailing: Text(formatNaira(line.lineTotalKobo)),
           ),
-        const Divider(),
+        const Divider(height: AppSpacing.lg),
         TotalRow(label: 'Subtotal', kobo: quote.subtotalKobo),
         TotalRow(
           label: 'Delivery (${quote.zoneName})',
@@ -419,6 +492,26 @@ class _PhoneDialogState extends State<_PhoneDialog> {
         ),
         FilledButton(onPressed: _submit, child: const Text('Use this number')),
       ],
+    );
+  }
+}
+
+/// A soft green square behind a list icon.
+class _IconBadge extends StatelessWidget {
+  const _IconBadge(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: AppColors.greenTint,
+        borderRadius: AppRadius.controlAll,
+      ),
+      child: Icon(icon, color: AppColors.lightGreen),
     );
   }
 }

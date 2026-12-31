@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../network/api_exception.dart';
+import '../theme/app_tokens.dart';
 
 /// Full-area error message with a retry button.
 class ErrorView extends StatelessWidget {
@@ -14,21 +15,34 @@ class ErrorView extends StatelessWidget {
     final message = ApiException.from(error).message;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.cloud_off,
-              size: 48,
-              color: Theme.of(context).colorScheme.outline,
+            Container(
+              width: 88,
+              height: 88,
+              decoration: const BoxDecoration(
+                color: AppColors.greenTint,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.cloud_off_rounded,
+                size: 40,
+                color: AppColors.lightGreen,
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            FilledButton.tonal(
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton.icon(
               onPressed: onRetry,
-              child: const Text('Try again'),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try again'),
             ),
           ],
         ),

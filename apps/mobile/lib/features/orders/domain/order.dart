@@ -13,14 +13,18 @@ String orderStatusLabel(String status) => switch (status) {
 };
 
 class OrderAddOn {
-  const OrderAddOn({required this.name, required this.priceKobo});
+  const OrderAddOn({required this.name, required this.priceKobo, this.id});
 
   final String name;
   final int priceKobo;
 
+  /// The add-on's id, for "Order again" (matched against the current menu).
+  final String? id;
+
   factory OrderAddOn.fromJson(Map<String, dynamic> json) => OrderAddOn(
     name: json['name'] as String,
     priceKobo: (json['priceKobo'] as num).toInt(),
+    id: json['id'] as String?,
   );
 }
 
@@ -33,7 +37,13 @@ class OrderLine {
     required this.addOns,
     required this.quantity,
     required this.lineTotalKobo,
+    this.productId,
+    this.variantId,
   });
+
+  /// Ids of the product and size, for "Order again" (matched against the current menu).
+  final String? productId;
+  final String? variantId;
 
   final String productName;
   final String variantName;
@@ -51,6 +61,8 @@ class OrderLine {
         .toList(growable: false),
     quantity: (json['quantity'] as num).toInt(),
     lineTotalKobo: (json['lineTotalKobo'] as num).toInt(),
+    productId: json['productId'] as String?,
+    variantId: json['variantId'] as String?,
   );
 }
 
