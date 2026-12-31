@@ -404,3 +404,16 @@ model CateringRequest {
 
   @@index([status, eventDate])
 }
+
+/// A photo uploaded from the admin (menu pictures). Kept in the database, so no extra storage
+/// service or keys are needed. Served publicly at GET /images/:id; a new upload always gets a
+/// new id, so the bytes behind an id never change and can be cached for good.
+model Image {
+  id        String   @id @default(cuid())
+  mimeType  String
+  sizeBytes Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

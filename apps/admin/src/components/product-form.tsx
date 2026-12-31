@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PhotoPicker } from '@/components/photo-picker';
 import { Select } from '@/components/select';
 import { Button, ErrorBox, Field, Input, Toggle, inputClass } from '@/components/ui';
 import { describeError } from '@/lib/api';
@@ -181,6 +182,7 @@ export function ProductForm({
   const [addOns, setAddOns] = useState<OptionRow[]>(initial ? initial.addOns.map(toRow) : []);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -236,9 +238,9 @@ export function ProductForm({
             />
           </Field>
         </div>
-        <Field label="Image URL (optional)" hint="https://… link to a photo">
-          <Input type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
-        </Field>
+        <div className="sm:col-span-2">
+          <PhotoPicker value={imageUrl} onChange={setImageUrl} onBusyChange={setUploading} />
+        </div>
         <Field label="Order within category" hint="Lower numbers show first">
           <Input
             type="number"
@@ -276,8 +278,8 @@ export function ProductForm({
       <div className="glass-card glass-card--strong space-y-3 p-4">
         <ErrorBox message={error} />
         <div className="flex gap-2">
-          <Button type="submit" disabled={saving}>
-            {saving ? 'Saving…' : submitLabel}
+          <Button type="submit" disabled={saving || uploading}>
+            {saving ? 'Saving…' : uploading ? 'Waiting for the photo…' : submitLabel}
           </Button>
           <Button variant="secondary" onClick={onCancel}>
             Cancel

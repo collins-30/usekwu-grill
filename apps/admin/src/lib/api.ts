@@ -67,3 +67,38 @@ export async function apiFetch<T>(
   }
   return data as T;
 }
+
+export interface UploadedImage {
+  id: string;
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+/** Uploads a photo (already shrunk in the browser) and returns its public link. */
+export async function uploadImage(photo: Blob): Promise<UploadedImage> {
+  const token = await auth.currentUser?.getIdToken();
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/admin/images`, {
+      method: 'POST',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'Content-Type': photo.type || 'image/jpeg',
+      },
+      body: photo,
+    });
+  } catch {
+    throw new ApiError(0, `Cannot reach the API at ${API_URL}. Is it running?`);
+  }
+
+  const data = (await res.json().catch(() => null)) as {
+    image?: UploadedImage;
+    message?: string;
+  } | null;
+  if (!res.ok || !data?.image) {
+    throw new ApiError(res.status, data?.message ?? `Upload failed (${res.status})`);
+  }
+  return data.image;
+}

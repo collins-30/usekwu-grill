@@ -14,6 +14,7 @@ import { adminPaymentRoutes } from './routes/admin-payments.js';
 import { adminZoneRoutes } from './routes/admin-zones.js';
 import { deliveryZoneRoutes } from './routes/delivery-zones.js';
 import { healthRoutes } from './routes/health.js';
+import { adminImageRoutes, imageRoutes } from './routes/images.js';
 import { meRoutes } from './routes/me.js';
 import { menuRoutes } from './routes/menu.js';
 import { monnifyWebhookRoutes } from './routes/monnify-webhook.js';
@@ -62,6 +63,7 @@ export async function buildApp({
 
   await app.register(healthRoutes, { prisma });
   await app.register(menuRoutes, { prisma });
+  await app.register(imageRoutes, { prisma });
   await app.register(deliveryZoneRoutes, { prisma });
   await app.register(meRoutes, { prisma });
   await app.register(addressRoutes, { prisma });
@@ -69,6 +71,7 @@ export async function buildApp({
   await app.register(paymentRoutes, { prisma, config, monnify });
   await app.register(monnifyWebhookRoutes, { prisma, config, monnify });
   await app.register(adminMenuRoutes, { prisma, prefix: '/admin' });
+  await app.register(adminImageRoutes, { prisma, config, prefix: '/admin' });
   await app.register(adminZoneRoutes, { prisma, prefix: '/admin' });
   await app.register(adminOrderRoutes, { prisma, prefix: '/admin' });
   await app.register(adminPaymentRoutes, { prisma, monnify, prefix: '/admin' });
