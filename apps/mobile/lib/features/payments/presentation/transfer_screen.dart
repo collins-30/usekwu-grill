@@ -2,8 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../home/home_tab.dart';
 import '../../orders/data/orders_repository.dart';
 import '../domain/payment.dart';
@@ -36,14 +38,14 @@ class TransferScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Pay by bank transfer')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.screen),
         children: [
           Text(
             'Send exactly ${formatNaira(instructions.amountKobo)} to:',
             style: theme.textTheme.titleMedium,
           ),
-          const SizedBox(height: 8),
-          Card(
+          const SizedBox(height: AppSpacing.sm + 4),
+          AppCard(
             child: Column(
               children: [
                 _CopyRow(label: 'Bank', value: account.bankName),
@@ -61,18 +63,18 @@ class TransferScreen extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          Card(
-            color: theme.colorScheme.secondaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                "We'll confirm your order once the restaurant sees your transfer.",
-                style: theme.textTheme.bodyLarge,
+          const SizedBox(height: AppSpacing.md),
+          NoticeCard(
+            icon: Icons.schedule,
+            tone: NoticeTone.info,
+            child: Text(
+              "We'll confirm your order once the restaurant sees your transfer.",
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: AppColors.deepGreen,
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.md),
           Text(
             'Use "${instructions.narration}" as the description so we can match your payment'
             '${instructions.payBy == null ? '.' : ', and send it before ${formatDateTime(instructions.payBy!)}.'}'

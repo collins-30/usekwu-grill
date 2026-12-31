@@ -1,6 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/shimmer.dart';
+import '../../../core/widgets/empty_state.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/error_view.dart';
@@ -37,29 +41,32 @@ class AddressesScreen extends ConsumerWidget {
         label: const Text('Add address'),
       ),
       body: addresses.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ShimmerList(),
         error: (error, _) => ErrorView(
           error: error,
           onRetry: () => ref.invalidate(addressesProvider),
         ),
         data: (addresses) => addresses.isEmpty
-            ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'No saved addresses yet.\nAdd one so we know where to deliver.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+            ? const EmptyState(
+                icon: Icons.location_on_outlined,
+                title: 'No saved addresses yet.\nAdd one so we know where to deliver.',
               )
             : ListView(
-                padding: const EdgeInsets.only(bottom: 96),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.xs,
+                  AppSpacing.screen,
+                  96,
+                ),
                 children: [
                   for (final address in addresses)
-                    _AddressTile(
-                      address: address,
-                      selectMode: selectMode,
-                      selected: address.id == selectedId,
+                    AppCard(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm + 4),
+                      child: _AddressTile(
+                        address: address,
+                        selectMode: selectMode,
+                        selected: address.id == selectedId,
+                      ),
                     ),
                 ],
               ),

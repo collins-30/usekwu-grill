@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App background (AppColors.background). Shown while the app starts, so there is no
+         black or white flash before Flutter draws its first frame. -->
+    <color name="launch_background">#F6F7F5</color>
+</resources>

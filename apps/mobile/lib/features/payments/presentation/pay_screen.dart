@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../home/home_tab.dart';
 import '../../orders/data/orders_repository.dart';
 import '../../orders/domain/order.dart';
@@ -120,15 +122,25 @@ class _PayScreenState extends ConsumerState<PayScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Order #${order.number}')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.screen),
         children: [
           if (widget.justPlaced) ...[
-            Icon(
-              Icons.check_circle,
-              size: 56,
-              color: theme.colorScheme.primary,
+            Center(
+              child: Container(
+                width: 80,
+                height: 80,
+                decoration: const BoxDecoration(
+                  color: AppColors.greenTint,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check_circle,
+                  size: 48,
+                  color: AppColors.success,
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.md),
             Text(
               'Order #${order.number} placed',
               textAlign: TextAlign.center,
@@ -144,19 +156,22 @@ class _PayScreenState extends ConsumerState<PayScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             'Total ${formatNaira(order.totalKobo)}',
-            style: theme.textTheme.titleMedium,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: AppColors.lightGreen,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           _Option(
             icon: Icons.credit_card,
             title: 'Pay with card',
             subtitle: 'Visa, Mastercard or Verve, through Monnify',
             onTap: _busy ? null : _payByCard,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm + 4),
           _Option(
             icon: Icons.account_balance,
             title: 'Bank transfer',
@@ -194,11 +209,26 @@ class _Option extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return AppCard(
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Icon(icon, size: 32),
-        title: Text(title),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 10,
+        ),
+        leading: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: AppColors.greenTint,
+            borderRadius: AppRadius.controlAll,
+          ),
+          child: Icon(icon, color: AppColors.lightGreen, size: 26),
+        ),
+        title: Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
         enabled: onTap != null,

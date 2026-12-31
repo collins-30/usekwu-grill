@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import '../config/brand.dart';
+
 /// An API failure with a message that is safe to show to the user.
 ///
 /// The API answers errors as `{ error, message, code?, details? }`:
@@ -18,7 +20,7 @@ class ApiException implements Exception {
   final Object? details;
 
   static const unreachable =
-      "Can't reach the Usekwu Grill server. Check your connection and try again.";
+      "Can't reach the ${Brand.name} server. Check your connection and try again.";
   static const unexpected = 'Something went wrong. Please try again.';
 
   // Codes the app handles specially (see the API README).
